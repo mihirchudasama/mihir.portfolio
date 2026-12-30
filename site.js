@@ -66,12 +66,11 @@ class Portfolio extends Live {
         res.warnings.push('Faster growth lowers the value here: margins are too thin to pay for the working capital and investment that growth needs.');
       const base = res.scen.base;
       if (base && base.ok) {
-        const b = base.inputs, Nrows = base.rows, N = Nrows.length;
+        const b = base.inputs;
+        // every cell is a full run of the model, so it equals what typing the same inputs gives
         const val = (w, g) => {
-          let pv = 0;
-          for (const r of Nrows) pv += r.fcff / (1 + w) ** r.t;
-          const tv = (Nrows[N - 1].nopat * (1 + g) * (1 - g / b.ronic)) / (w - g);
-          return Math.max(0, (pv + tv / (1 + w) ** N) * (setup.midYear ? (1 + w) ** 0.5 : 1) + f.netCash - f.nci) / f.shares;
+          const r = dcfRun({ ...b, wacc: w, gT: g, ronic: Math.max(w + b.ronicSpread, g + 0.01) }, f, mk.tax, setup.midYear);
+          return r.ok ? r.perShare : NaN;
         };
         const dW = [-0.02, -0.01, 0, 0.01, 0.02], dG = [-0.01, -0.005, 0, 0.005, 0.01];
         res.sensWG = { rows: dW.map((d) => b.wacc + d), cols: dG.map((d) => b.gT + d), grid: dW.map((dw) => dG.map((dg) => (b.wacc + dw > b.gT + dg ? val(b.wacc + dw, b.gT + dg) : NaN))) };
@@ -181,7 +180,7 @@ class Portfolio extends Live {
       for (let j = 0; j < 5; j++) {
         const x = g.grid[i][j], n = i * 5 + j, t = mid > 0 ? x / mid - 1 : 0, c = i === 2 && j === 2;
         v['xu' + n] = Number.isFinite(x) ? this.dIn(x, gd) : '–';
-        v['xub' + n] = c ? '#0a2a5e' : !Number.isFinite(x) ? '#ffffff' : t > 0.3 ? '#b4c6e6' : t > 0.1 ? '#cfdbf0' : t > 0.03 ? '#e3eaf6' : t > -0.03 ? '#eef2f9' : '#ffffff';
+        v['xub' + n] = c ? '#1f5be0' : !Number.isFinite(x) ? '#ffffff' : t > 0.3 ? '#bdd0fb' : t > 0.1 ? '#dfe9ff' : t > 0.03 ? '#ebf1ff' : t > -0.03 ? '#f3f6fb' : '#ffffff';
         v['xuc' + n] = c ? '#ffffff' : '#111827';
       }
     }
@@ -210,7 +209,31 @@ class Portfolio extends Live {
     // how it works
     v.xm = () => this.setState({ dho: !s.dho }); v.xme = s.dho ? 'true' : 'false'; v.xmd = s.dho ? 'grid' : 'none'; v.xmt = s.dho ? 'rotate(45deg)' : 'rotate(0deg)';
   }
-  state = { open: [0, 5, 10], tab: 0, bps: 100, shot: 0, fig: 5, ...this.D0 };
+  state = { open: [0, 5, 10], tab: 0, bps: 100, shot: 0, fig: 5, page: -1, unit: 0, amc: 0, ...this.D0 };
+  // return, companies, share of the ten biggest, share in banks, shares we both own, their total weight, ten biggest
+  AM = [['Parag Parikh','Parag Parikh Flexi Cap Fund','2.9%',56,53.25,'23%',[3,7],'0.05%',[['HDFC Bank',8.59],['ICICI Bank',6.00],['ITC',5.83],['Power Grid',5.40],['Bajaj Holdings',5.19],['Coal India',4.97],['Kotak Bank',4.90],['Mahindra',4.36],['HCL Tech',4.14],['DLF',3.87]]],
+    ['HDFC','HDFC Flexi Cap Fund','5.9%',88,45.23,'30%',[],'',[['ICICI Bank',9.64],['HDFC Bank',6.71],['Axis Bank',5.51],['State Bank',4.06],['Kotak Bank',3.61],['Eternal',3.60],['SBI Life',3.14],['IndiGo',3.03],['L&T',2.98],['Bharti Airtel',2.95]]],
+    ['SBI','SBI Flexicap Fund','2.9%',55,38.80,'24%',[1,2,3,9],'4.3%',[['ICICI Bank',8.31],['HDFC Bank',6.54],['Bharti Airtel',3.80],['L&T',3.51],['Reliance',2.95],['MCX',2.88],['Coforge',2.82],['Bajaj Finance',2.71],['JSW Infra',2.65],['Eicher Motors',2.63]]],
+    ['ICICI Pru','ICICI Prudential Flexi Cap Fund','9.6%',78,43.77,'18%',[],'',[['TVS Motor',9.67],['ICICI Bank',7.43],['Mahindra',4.30],['Maruti Suzuki',4.08],['HDFC Bank',3.39],['Eternal',3.38],['DMart',3.24],['Axis Bank',3.07],['Bharti Airtel',2.75],['Lenskart',2.46]]],
+    ['Kotak','Kotak Flexi Cap Fund','0.5%',56,43.43,'25%',[],'',[['ICICI Bank',6.30],['HDFC Bank',5.87],['Bharat Electronics',4.85],['State Bank',4.71],['Eternal',4.54],['Jindal Steel',3.70],['L&T',3.57],['Solar Industries',3.41],['Axis Bank',3.31],['Bharti Airtel',3.17]]],
+    ['Nippon','Nippon India Flexi Cap Fund','3.4%',82,37.80,'24%',[1,3,9],'3.9%',[['ICICI Bank',8.25],['HDFC Bank',7.64],['Axis Bank',4.06],['Reliance',3.62],['L&T',2.70],['Mahindra',2.57],['Eternal',2.41],['Motherson',2.21],['State Bank',2.21],['Bharti Airtel',2.13]]]];
+  MINE = ['Kalyan Jewellers','BHEL','Aurobindo Pharma','HAL (Hindustan Aeronautics)','J&K Bank','Bank of Baroda','Jindal Saw','ONGC','Angel One','Vedanta'];
+  RET = [['+17.8%','₹1.18 crore'],['+9.6%','₹1.10 crore'],['+5.9%','₹1.06 crore'],['+3.4%','₹1.03 crore'],['+2.9%','₹1.03 crore'],['+2.9%','₹1.03 crore'],['+0.5%','₹1.01 crore'],['−1.6%','₹98.4 lakh']];
+  raceRef = (el) => { this.raceEl = el; };
+  PAGES = ['Quality checks: 8 of 13 pass, 5 to watch.', 'Six years of financial statements.', 'Performance: revenue, margins and returns.', 'The summary page of the report.', 'The DCF, in three cases.', 'Market inputs and what the price implies.'];
+  fanRef = (el) => { this.fanEl = el; };
+  threadRef = (el) => { this.path = el; };
+  componentDidMount() {
+    const f = this.fanEl; if (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (f) { let q = false, x = 0; this.move = (e) => { x = e.clientX; if (q) return; q = true; requestAnimationFrame(() => { q = false; const r = f.getBoundingClientRect(); f.style.setProperty('--m', (((x - r.left) / r.width) * 2 - 1).toFixed(3)); }); }; f.addEventListener('pointermove', this.move); }
+    // the yellow line draws itself the first time it comes into view
+    const rc = this.raceEl; if (rc && typeof IntersectionObserver !== 'undefined') { this.ro = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { rc.setAttribute('data-go', 'true'); this.ro.disconnect(); } }, { threshold: .25 }); this.ro.observe(rc); }
+    const p = this.path; if (p && p.getTotalLength && typeof IntersectionObserver !== 'undefined') {
+      p.setAttribute('pathLength', '1');
+      this.io = new IntersectionObserver((e) => { if (!e.some((x) => x.isIntersecting)) return; this.io.disconnect(); if (p.animate) p.animate([{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }], { duration: 1500, easing: 'cubic-bezier(.5,0,.2,1)' }); }, { threshold: .6 }); this.io.observe(p);
+    }
+  }
+  componentWillUnmount() { if (this.fanEl && this.move) this.fanEl.removeEventListener('pointermove', this.move); this.io && this.io.disconnect(); this.ro && this.ro.disconnect(); }
   CAPS = ['Six years of results, read straight from the PDFs.', '13 checks on earnings quality, each marked pass, watch or flag.', 'An 8-page report, an Excel model with 741 live formulas and a 14-slide deck.'];
   // line, year, ₹ crore, ₹ crore in full, page, own report?, printed line before / the figure / after
   FIGS = [["Revenue","FY2021","3,288","3,288.13","1,839",0,"Revenue from Operations 27 4,41,049","3,28,813",""],
@@ -275,16 +298,37 @@ class Portfolio extends Live {
     this.FIGS.forEach((f, i) => {
       const on = s.fig === i;
       v['f' + i] = () => this.setState({ fig: i }); v['fp' + i] = on ? 'true' : 'false';
-      v['fb' + i] = on ? '#0a2a5e' : 'transparent'; v['fc' + i] = on ? '#ffffff' : '#111827';
+      v['fb' + i] = on ? '#ffd35c' : 'transparent'; v['fc' + i] = '#0c1a3a';
     });
     const F = this.FIGS[s.fig];
     v.fName = F[0] + ', ' + F[1]; v.fVal = '₹' + F[3] + ' crore'; v.fPre = F[6]; v.fNum = F[7]; v.fPost = F[8];
     v.fWhere = 'Page ' + F[4] + ' of 1,898, in the ' + (F[5] ? F[1] + ' report' : 'FY' + (+F[1].slice(2) + 1) + ' report’s prior-year column') + '. Printed in ₹ lakh.';
+    // one figure, followed from page to chart
+    const mt = Math.floor(s.fig / 6), row = this.FIGS.slice(mt * 6, mt * 6 + 6), num = (f) => +f[3].replace(/,/g, ''), hi = Math.max(...row.map(num));
+    v.fShort = '₹' + F[3]; v.td = 'M200 150 H 652 C 688 150, 668 300, 704 300 H ' + (742 + (s.fig % 6) * 47);
+    row.forEach((f, y) => { const h = (num(f) / hi) * 88; v['yh' + y] = h.toFixed(1) + '%'; v['yb' + y] = 'calc(' + h.toFixed(1) + '% + 5px)'; v['yv' + y] = f[2]; v['yp' + y] = s.fig === mt * 6 + y ? 'true' : 'false'; v['yk' + y] = () => this.setState({ fig: mt * 6 + y }); });
+    for (let m = 0; m < 5; m++) { v['mp' + m] = m === mt ? 'true' : 'false'; v['mk' + m] = () => this.setState({ fig: m * 6 + (s.fig % 6) }); }
+    // the fund against the index and real funds
+    v.race = this.raceRef; this.RET.forEach((x, i) => { v['rv' + i] = x[s.unit]; }); for (let i = 0; i < 2; i++) { v['um' + i] = s.unit === i ? 'true' : 'false'; v['uk' + i] = () => this.setState({ unit: i }); }
+    const A = this.AM[s.amc], sum = A[8].reduce((a, x) => a + x[1], 0);
+    for (let i = 0; i < 6; i++) { v['am' + i] = s.amc === i ? 'true' : 'false'; v['ak' + i] = () => this.setState({ amc: i }); }
+    A[8].forEach(([n, w], i) => { v['tn' + i] = n; v['tw' + i] = w; v['tp' + i] = w.toFixed(1) + '%'; });
+    v.asn = A[0]; v.afn = A[1]; v.trw = (100 - sum).toFixed(2); v.trn = (A[3] - 10) + ' more companies, plus cash and other assets'; v.trp = (100 - sum).toFixed(1) + '%';
+    v.c0 = A[2]; v.c1 = A[3]; v.c2 = Math.round(A[4]) + '%'; v.c3 = A[5];
+    this.MINE.forEach((n, i) => { v['mb' + i] = A[6].includes(i) ? '#ffd35c' : '#dfe9ff'; });
+    const nm = A[6].map((i) => this.MINE[i]), list = nm.length > 1 ? nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1] : nm[0];
+    v.both = nm.length ? 'We both own ' + list + ', in yellow. They are ' + A[7] + ' of its money.' : 'We have no shares in common. I took a completely different route.';
+    // pull a page out of the fan
+    v.fan = this.fanRef; v.thread = this.threadRef; v.pgo = s.page >= 0 ? 'true' : 'false'; v.pgd = s.page >= 0 ? 'block' : 'none'; v.pgn = this.PAGES[s.page] || '';
+    for (let i = 0; i < 6; i++) { v['pg' + i] = s.page === i ? 'true' : 'false'; v['po' + i] = () => this.setState({ page: s.page === i ? -1 : i }); }
     v.qHead = this.QS[s.tab][0]; v.qText = this.QS[s.tab][1];
     const val = 7 / (7 + s.bps / 100);
     v.bps = s.bps; v.drop = ((1 - val) * 100).toFixed(1) + '%'; v.setBps = (e) => this.setState({ bps: +e.target.value });
     v.mx = (s.bps * 3).toFixed(1); v.my = (20 + (1 - val) * 1200).toFixed(1);
     this.dcfVals(v);
+    // the small DCF card at the top moves the base case
+    const hb = this.E.runValuation(this.dSetup(s)).scen.base.perShare;
+    v.xhv = this.dRs(hb); v.xhg = this.dPc(s.dn.base[0] / 100); v.xhs = s.dn.base[0]; v.xhc = (e) => this.setState({ dc: 'base', dn: { ...s.dn, base: [+e.target.value, ...s.dn.base.slice(1)] } });
     return v;
   }
 }
@@ -307,4 +351,5 @@ class Portfolio extends Live {
   }
   page.paint = () => { v = page.renderVals(); jobs.forEach((job) => job()); };
   page.paint();
+  page.componentDidMount();
 }

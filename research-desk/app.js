@@ -693,6 +693,33 @@
     host._ro = new ResizeObserver(() => draw());
     host._ro.observe(host);
   }
+  /** The model laid out year by year, so every step from revenue to present value can be followed. */
+  function renderValWork(s, d, res) {
+    const f = s.facts, past = (f.history || []).slice(-3), num = (v) => (isNum(v) ? ERX.F.num(v) : "–"), pct = (v) => (isNum(v) ? pc(v) : "–");
+    const neg = (v) => (isNum(v) ? (v > 0 ? `(${ERX.F.num(v)})` : ERX.F.num(Math.abs(v))) : "–"); // a deduction is shown in brackets
+    // [label, past-year value, forecast-year value, format, strong]
+    const L = [
+      ["Revenue", (h) => h.rev, (x) => x.rev, num, true],
+      ["Growth", (h) => h.g, (x) => x.g, pct],
+      ["Cash EBITDA, after lease payments", (h) => h.m * h.rev, (x) => x.ebitda, num],
+      ["Margin", (h) => h.m, (x) => x.m, pct],
+      ["Less depreciation", (h) => h.dep * h.rev, (x) => x.dep, neg],
+      ["EBIT", (h) => (h.m - h.dep) * h.rev, (x) => x.ebit, num, true],
+      ["Less tax", null, (x) => x.tax, neg],
+      ["After-tax operating profit (NOPAT)", null, (x) => x.nopat, num],
+      ["Add back depreciation", null, (x) => x.dep, num],
+      ["Less capex", (h) => h.capex * h.rev, (x) => x.capex, neg],
+      ["Less working capital", null, (x) => x.dnwc, neg],
+      ["Free cash flow", null, (x) => x.fcff, num, true],
+      ["Discount factor, mid-year", null, (x) => x.df * d.adj, (v) => (isNum(v) ? v.toFixed(3) : "–")],
+      ["Worth today", null, (x) => x.pv * d.adj, num, true],
+    ];
+    $("valWork").innerHTML = `<thead><tr><th>₹ crore</th>${past.map((h) => `<th class="act">${esc(h.y)}<small>actual</small></th>`).join("")}${d.rows.map((x) => `<th>${esc(x.year)}<small>forecast</small></th>`).join("")}</tr></thead><tbody>${L.map(([l, a, b, fmt, strong]) =>
+      `<tr${strong ? ' class="st"' : ""}><th>${esc(l)}</th>${past.map((h) => `<td class="act">${a ? esc(fmt(a(h))) : ""}</td>`).join("")}${d.rows.map((x) => `<td>${esc(fmt(b(x)))}</td>`).join("")}</tr>`).join("")}</tbody>`;
+    $("valWorkHead").textContent = `${s.scen[state.scen].label} case, year by year`;
+    const how = ERX.howSet({ s, f, mk: s.market, res, keys: Object.keys(s.scen) });
+    $("valHow").innerHTML = AROWS.map(([p, label]) => `<dt>${esc(label)}</dt><dd>${esc(how[p])}</dd>`).join("");
+  }
   function renderValDyn() {
     const s = state.val, res = ER.runValuation(s), keys = Object.keys(s.scen);
     if (!keys.includes(state.scen)) state.scen = keys.includes("base") ? "base" : keys[0];
@@ -714,8 +741,10 @@
       const T = [["", ERX.F.num(ten), "Cash, years 1 to 10"], [late < 0 ? "−" : "+", ERX.F.num(Math.abs(late)), "Cash after year 10"], [nc < 0 ? "−" : "+", ERX.F.num(Math.abs(nc)), nc < 0 ? "Net debt" : "Net cash"],
         ...(mi ? [["−", ERX.F.num(mi), "Minority interest"]] : []), ["=", ERX.F.num(eq), "Equity, ₹ crore"], ["÷", f.shares >= 0.1 ? f.shares.toLocaleString("en-IN", { maximumFractionDigits: 3 }) : Math.round(f.shares * 1e7).toLocaleString("en-IN"), f.shares >= 0.1 ? "Shares, crore" : "Shares"], ["=", "₹" + cr(d.perShare), "One share"]];
       $("valEq").innerHTML = T.map(([o, n, l], i) => `<li${i === T.length - 1 ? ' class="r"' : ""}><span>${o}</span><strong>${esc(n)}</strong><p>${esc(l)}</p></li>`).join("");
-      $("valKv").textContent = `The business is worth ${ERX.F.rsCr(d.ev)}, and ${pc(d.tvShare, 0)} of that comes after year 10. Discount rate ${pc(d.inputs.wacc)}. Return on new capital ${pc(d.inputs.ronic)}. Exit multiple ${xx1(d.exitMultiple)} cash EBITDA.`;
-    } else { $("chFcf").innerHTML = `<p class="err">${esc((d && d.errors || []).join(" ") || "This case cannot run.")}</p>`; $("valKv").textContent = ""; $("valEq").innerHTML = ""; }
+      renderValWork(s, d, res);
+      $("valKv").textContent = `The business is worth ${ERX.F.rsCr(d.ev)}, and ${pc(d.tvShare, 0)} of that comes after year 10. Discount rate ${pc(d.inputs.wacc)}. Return on new capital ${pc(d.inputs.ronic)}${isNum(s.facts.roic) ? ` against ${pc(s.facts.roic)} earned today` : ""}. Exit multiple ${xx1(d.exitMultiple)} cash EBITDA.`
+        + (res.price && isNum(res.impliedGrowth) && isNum(res.impliedMargin) ? ` The price of ₹${cr(res.price)} needs ${pc(res.impliedGrowth)} growth a year for five years, or a ${pc(res.impliedMargin)} margin by year 5, with everything else as in the base case.` : "");
+    } else { $("chFcf").innerHTML = `<p class="err">${esc((d && d.errors || []).join(" ") || "This case cannot run.")}</p>`; $("valKv").textContent = ""; $("valEq").innerHTML = ""; $("valWork").innerHTML = ""; $("valHow").innerHTML = ""; }
     const b = res.scen.base;
     if (res.sensWG && b && b.ok) {
       heatTable($("sensWG"), res.sensWG, b.perShare, "WACC", "growth");

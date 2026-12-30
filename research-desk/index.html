@@ -406,9 +406,10 @@ summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:n
   <div class="sheet">
     <div class="vhero" id="valHero"></div>
     <div class="vgrid">
-      <div class="card"><h3>Assumptions</h3><table class="tbl atab" id="valAssume"></table></div>
+      <div class="card"><h3>Assumptions</h3><table class="tbl atab" id="valAssume"></table><details class="how"><summary>How these defaults were set<svg class="plus" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1V13M1 7H13"/></svg></summary><dl id="valHow"></dl><p class="small muted">The notes describe the starting values. Figures you change are yours.</p></details></div>
       <div class="card"><div class="chart" id="chFcf"></div></div>
     </div>
+    <div class="card"><h3 id="valWorkHead">Year by year</h3><div class="scroll"><table class="tbl work" id="valWork"></table></div></div>
     <div class="card"><ul class="dq" id="valEq"></ul><p id="valKv" style="padding-top:20px"></p></div>
     <div class="card"><h3>Valuation range, ₹ per share</h3><div class="ffleg"><span><i style="background:var(--s1)"></i>DCF, worst to best</span><span><i style="background:var(--s2)"></i>Base case, WACC ±1 pp, growth ±0.5 pp</span><span id="lgPeers"><i style="background:var(--s3)"></i>Peers</span><span><i style="background:#fff;border:2px solid var(--brand);transform:rotate(45deg) scale(.8)"></i>Weighted</span></div><div id="ffChart"></div></div>
   </div>
@@ -420,6 +421,15 @@ summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:n
 </section>
 
 <style>
+.work{width:100%;min-width:920px;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.work th,.work td{padding:7px 6px;text-align:right;border-bottom:1px solid var(--line)}
+.work th:first-child{min-width:156px;white-space:normal;position:sticky;left:0;background:#fff;text-align:left;font-weight:500}
+.work thead th small{display:block;font-weight:400;font-size:12px;color:var(--mute)}
+.work .act{background:var(--soft)}
+.work tr.st th,.work tr.st td{font-weight:700}
+.how>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:48px;font-weight:600}
+.how dt{font-weight:700;padding-top:10px;font-size:15px}.how dd{margin:0;font-size:15px;color:var(--mute)}
+.how p{padding-top:12px}
 .items{border-top:2px solid var(--brand)}
 .items .ro summary{grid-template-columns:22px minmax(0,1fr) auto 14px;min-height:60px}
 .ic.auto{color:var(--ok)}.ic.pend{color:var(--bad)}.ic.man{color:var(--edit)}

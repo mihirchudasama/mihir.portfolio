@@ -665,15 +665,17 @@
     fade_from_year: 5,
     margin_years: 5,
     mid_year: true,
-    // growth_shift: added to the base near-term growth (average of 3-year and full-period revenue CAGR)
-    // margin: which historical cash EBITDA margin the case moves to by year 5 (low = 5-year min, mid = 5-year average, high = 5-year max)
-    // ronic_spread: return on new capital above the case's WACC in the terminal period (0 = growth adds no value)
+    // growth_shift: added to the base near-term growth (median yearly revenue growth)
+    // margin: which historical cash EBITDA margin the case moves to by year 5 (low = 5-year min, mid = 5-year median, high = 5-year upper quartile)
+    // ronic_share: share of today's return on capital above WACC that new investment keeps after year 10 (0 = growth adds no value)
+    // ronic_spread: used instead when return on capital cannot be measured
+    ronic_cap: 0.15,
     scenarios: {
-      worst: { label: "Worst", prob: 0.25, growth_shift: -0.04, margin: "low",  margin_shift: -0.01, capex_shift: 0.005, nwc_shift: 0.01, ronic_spread: 0.00, wacc_shift: 0.01, terminal_growth: 0.04 },
-      base:  { label: "Base",  prob: 0.50, growth_shift: 0,     margin: "mid",  margin_shift: 0,     capex_shift: 0,     nwc_shift: 0,    ronic_spread: 0.03, wacc_shift: 0,    terminal_growth: 0.05 },
-      best:  { label: "Best",  prob: 0.25, growth_shift: 0.04,  margin: "high", margin_shift: 0,     capex_shift: 0,     nwc_shift: 0,    ronic_spread: 0.06, wacc_shift: -0.005, terminal_growth: 0.055 }
+      worst: { label: "Worst", prob: 0.25, growth_shift: -0.04, margin: "low",  margin_shift: -0.01, capex_shift: 0.005, nwc_shift: 0.01, ronic_share: 0,   ronic_spread: 0.00, wacc_shift: 0.01, terminal_growth: 0.04 },
+      base:  { label: "Base",  prob: 0.50, growth_shift: 0,     margin: "mid",  margin_shift: 0,     capex_shift: 0,     nwc_shift: 0,    ronic_share: 0.5, ronic_spread: 0.03, wacc_shift: 0,    terminal_growth: 0.05 },
+      best:  { label: "Best",  prob: 0.25, growth_shift: 0.04,  margin: "high", margin_shift: 0,     capex_shift: 0,     nwc_shift: 0,    ronic_share: 1,   ronic_spread: 0.06, wacc_shift: -0.005, terminal_growth: 0.055 }
     },
-    why: "Worst: slower growth, compressed margins, more reinvestment and a higher discount rate; new investment earns only its cost of capital. Best: faster growth, margins back to their recent peak and returns well above the cost of capital."
+    why: "Worst: slower growth, compressed margins, more reinvestment and a higher discount rate; new investment earns only its cost of capital. Base: median growth and margin; new investment keeps half of today's excess return. Best: faster growth, upper-quartile margin and today's excess return kept (capped)."
   };
 
   const RULES = { METRICS, REQUIRED, POLICY, QUALITY, MARKET, VALUATION };

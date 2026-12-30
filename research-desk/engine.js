@@ -1319,19 +1319,27 @@
     f.m0 = f.cashEbitda / rev;
     const hist = Y.map((y) => ({ y, rev: g("revenue_from_operations", y), m: cashEbitda(y) / g("revenue_from_operations", y),
       dep: (g("depreciation_amortisation", y) + z("lease_principal_paid", y)) / g("revenue_from_operations", y),
-      capex: (isNum(g("capex", y)) ? -g("capex", y) : g("d_capex_bs", y)) / g("revenue_from_operations", y) }));
+      capex: (isNum(g("capex", y)) ? -g("capex", y) : g("d_capex_bs", y)) / g("revenue_from_operations", y),
+      // invested capital after leases: equity + borrowings - cash and liquid investments
+      capital: g("d_total_equity", y) + z("d_borrowings", y) - z("d_cash_and_liquid_investments", y) }));
     const cagr = (n) => { const i = Y.length - 1 - n; return i >= 0 && hist[i].rev > 0 ? (rev / hist[i].rev) ** (1 / n) - 1 : NaN; };
     f.cagrAll = cagr(Y.length - 1);
     f.cagr3 = cagr(Math.min(3, Y.length - 1));
     const last5 = hist.slice(-5), last3 = hist.slice(-3);
     f.marginHist = hist.map((h) => [h.y, h.m]);
+    f.history = hist.map((h, i) => ({ ...h, g: i && hist[i - 1].rev > 0 ? h.rev / hist[i - 1].rev - 1 : NaN }));
+    // Median growth and margins, so that one unusual year (a slump or a boom) does not set the forecast.
+    f.gMedian = qtile(f.history.map((h) => h.g), 0.5);
     const ms = last5.map((h) => h.m).filter(isNum);
-    f.mMid = mean(ms); f.mLow = ms.length ? Math.min(...ms) : NaN; f.mHigh = ms.length ? Math.max(...ms) : NaN;
+    f.mMid = qtile(ms, 0.5); f.mLow = ms.length ? Math.min(...ms) : NaN; f.mHigh = qtile(ms, 0.75); f.mPeak = ms.length ? Math.max(...ms) : NaN;
     f.dep = mean(last3.map((h) => h.dep)); f.capex = mean(last3.map((h) => h.capex));
     if (!isNum(f.dep)) f.dep = 0;
     f.capexFrom = P.rows.capex ? "cash flow" : P.rows.d_capex_bs ? "balance sheet" : "depreciation";
     if (!isNum(f.capex)) f.capex = f.dep; // no capex data: assume maintenance spending only
     f.nwc = (z("trade_receivables") + z("inventories") - ((z("trade_payables_msme") + z("trade_payables_others")) || z("trade_payables_total"))) / rev;
+    // Return on invested capital, last three years: EBIT after lease costs, after tax, over invested capital.
+    const taxRate = (RULES.MARKET.tax || {}).value;
+    f.roic = mean(last3.map((h) => (h.capital > 0 ? ((h.m - h.dep) * h.rev * (1 - taxRate)) / h.capital : NaN)));
     return f;
   }
 
@@ -1353,7 +1361,7 @@
     for (const k of ["rf", "erp", "beta", "credit_spread", "tax", "debt_weight", "nominal_gdp"]) market[k] = M[k].value;
     const cc = costOfCapital(market, f);
     // Near-term growth: the company's own record, leaning on long-run nominal GDP when the record is short (full weight from 5 years of changes).
-    const hist = mean([f.cagr3, f.cagrAll]);
+    const hist = f.gMedian;
     f.histWeight = isNum(hist) ? Math.min(1, Math.max(0, f.nYears - 1) / 5) : 0;
     const gMid = isNum(hist) ? f.histWeight * hist + (1 - f.histWeight) * market.nominal_gdp : market.nominal_gdp;
     const scen = {};
@@ -1363,10 +1371,12 @@
       const mT = anchor + cut;
       const wacc = cc.wacc + d.wacc_shift;
       const gT = Math.min(d.terminal_growth, market.nominal_gdp, wacc - 0.02);
+      // New investment after year 10 keeps part of the return the company earns today above its cost of capital.
+      const spread = isNum(f.roic) ? Math.min(V.ronic_cap, d.ronic_share * Math.max(0, f.roic - wacc)) : d.ronic_spread;
       scen[k] = {
         label: d.label, prob: d.prob, g1: r4(clamp(gMid + d.growth_shift, -0.1, 0.3)), gT: r4(gT), mT: r4(mT),
         dep: r4(f.dep), capex: r4(f.capex + (d.capex_shift > 0 ? Math.min(d.capex_shift, 0.25 * Math.abs(f.capex)) : d.capex_shift)), nwc: r4(f.nwc + d.nwc_shift),
-        ronicSpread: d.ronic_spread, waccShift: d.wacc_shift,
+        ronicSpread: r4(spread), waccShift: d.wacc_shift,
       };
     }
     return { facts: f, market, scen, peers: [], midYear: V.mid_year };
@@ -1439,12 +1449,11 @@
       res.warnings.push("Faster growth lowers the value here: margins are too thin to pay for the working capital and investment that growth needs.");
     const base = res.scen.base;
     if (base && base.ok) {
-      const b = base.inputs, Nrows = base.rows, N = Nrows.length;
+      const b = base.inputs;
+      // every cell is a full run of the model, so it equals what typing the same inputs gives
       const val = (w, g) => {
-        let pv = 0;
-        for (const r of Nrows) pv += r.fcff / (1 + w) ** r.t;
-        const tv = (Nrows[N - 1].nopat * (1 + g) * (1 - g / b.ronic)) / (w - g);
-        return Math.max(0, (pv + tv / (1 + w) ** N) * (setup.midYear ? (1 + w) ** 0.5 : 1) + f.netCash - f.nci) / f.shares;
+        const r = dcfRun({ ...b, wacc: w, gT: g, ronic: Math.max(w + b.ronicSpread, g + 0.01) }, f, mk.tax, setup.midYear);
+        return r.ok ? r.perShare : NaN;
       };
       const dW = [-0.02, -0.01, 0, 0.01, 0.02], dG = [-0.01, -0.005, 0, 0.005, 0.01];
       res.sensWG = { rows: dW.map((d) => b.wacc + d), cols: dG.map((d) => b.gT + d), grid: dW.map((dw) => dG.map((dg) => (b.wacc + dw > b.gT + dg ? val(b.wacc + dw, b.gT + dg) : NaN))) };

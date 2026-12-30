@@ -172,14 +172,14 @@
     const f = vp.f, V = ER.RULES.VALUATION.scenarios, mk = vp.mk;
     return {
       prob: "Scenario weights; they should add up to 100%.",
-      g1: `Base: average of ${pc(f.cagr3)} (3-year) and ${pc(f.cagrAll)} (full-period) revenue CAGR. Worst ${ppTxt(V.worst.growth_shift)}, best ${ppTxt(V.best.growth_shift)}.`,
+      g1: `Base: median yearly revenue growth (${pc(f.gMedian)})${f.histWeight < 1 ? ", blended with long-run nominal GDP because the record is short" : ""}. Worst ${ppTxt(V.worst.growth_shift)}, best ${ppTxt(V.best.growth_shift)}.`,
       gT: `Kept below long-run nominal GDP (${pc(mk.nominal_gdp)}) and at least 2 pp below WACC. Years 6–10 fade to it.`,
-      mT: `Today ${pc(f.m0)}. Worst: 5-year low less 1 pp. Base: 5-year average (${pc(f.mMid)}). Best: 5-year high (${pc(f.mHigh)}).`,
+      mT: `Today ${pc(f.m0)}. Worst: 5-year low less 1 pp. Base: 5-year median (${pc(f.mMid)}). Best: 5-year upper quartile (${pc(f.mHigh)}).`,
       dep: "3-year average of (depreciation − lease principal repaid) / revenue: depreciation on owned assets.",
       capex: `3-year average of capex / revenue. Worst ${ppTxt(V.worst.capex_shift)}.`,
       nwc: `(Receivables + inventory − payables) / revenue, latest year. Worst ${ppTxt(V.worst.nwc_shift)}.`,
       waccShift: "Added to the WACC worked out from the market inputs.",
-      ronicSpread: "Return on new investment above WACC after year 10. 0 means growth adds no value.",
+      ronicSpread: isNum(f.roic) ? `Return on capital today is ${pc(f.roic)} (3-year average). After year 10, new investment keeps none of the excess over WACC (worst), half (base) or all of it (best), capped at ${(ER.RULES.VALUATION.ronic_cap * 100).toFixed(0)} pp.` : "Return on new investment above WACC after year 10. 0 means growth adds no value.",
     };
   }
 
@@ -613,16 +613,40 @@
       const dG = [-0.01, -0.005, 0, 0.005, 0.01], dW = [-0.02, -0.01, 0, 0.01, 0.02];
       const BC = SC.base;
       dG.forEach((dg, j) => put(ws, T + 1, 2 + j, { f: `$${BC}$${A.gT}${dg ? (dg > 0 ? "+" : "-") + Math.abs(dg) : ""}`, r: sens.cols[j] }, { fmt: XL.PCT, bold: true, fill: XL.BAND }));
+      // Terminal growth also sets the pace of years 6–10, so each growth column has its own revenue and profit rows.
+      const X = (a) => `$${BC}$${A[a]}`, LN = colL(1 + N), row = (n) => `$B$${n}:$${LN}$${n}`;
+      const W = T + 10, at = (j) => ({ head: W + 1 + j * 4, rev: W + 2 + j * 4, nopat: W + 3 + j * 4, pre: W + 4 + j * 4 });
+      put(ws, W, 1, "Workings for the table above", { bold: true });
+      dG.forEach((_, j) => {
+        const h = at(j), g = `$${colL(2 + j)}$${T + 1}`;
+        put(ws, h.head, 1, { f: `"Terminal growth "&TEXT(${g},"0.00%")`, r: `Terminal growth ${(sens.cols[j] * 100).toFixed(2)}%` }, { color: C.GREY });
+        put(ws, h.rev, 1, "Revenue");
+        put(ws, h.nopat, 1, "NOPAT");
+        put(ws, h.pre, 1, "Cash flow before capex");
+        let prev = f.rev;
+        const b = res.scen.base.inputs;
+        for (let t = 1; t <= N; t++) {
+          const c = 1 + t, Lc = colL(c), before = t === 1 ? `$B$${S.rev}` : `${colL(c - 1)}${h.rev}`, x = res.scen.base.rows[t - 1];
+          const gr = t <= FD ? b.g1 : b.g1 + ((sens.cols[j] - b.g1) * (t - FD)) / (N - FD);
+          const rev = prev * (1 + gr), ebit = rev * (x.m - b.dep), nopat = ebit - Math.max(0, ebit) * vp.mk.tax;
+          put(ws, h.rev, c, { f: `${before}*(1+IF(${Lc}$${B.yr}<=${FD},${X("g1")},${X("g1")}+(${g}-${X("g1")})*(${Lc}$${B.yr}-${FD})/${N - FD}))`, r: rev }, { fmt: XL.NUM });
+          put(ws, h.nopat, c, { f: `${Lc}${h.rev}*(${Lc}$${B.m}-${X("dep")})-MAX(0,${Lc}${h.rev}*(${Lc}$${B.m}-${X("dep")}))*${X("tax")}`, r: nopat }, { fmt: XL.NUM });
+          put(ws, h.pre, c, { f: `${Lc}${h.nopat}+${Lc}${h.rev}*${X("dep")}-(${Lc}${h.rev}-${before})*${X("nwc")}`, r: nopat + rev * b.dep - (rev - prev) * b.nwc }, { fmt: XL.NUM });
+          prev = rev;
+        }
+      });
       dW.forEach((dw, i) => {
         const r = T + 2 + i;
         put(ws, r, 1, { f: `$${BC}$${A.wacc}${dw ? (dw > 0 ? "+" : "-") + Math.abs(dw) : ""}`, r: sens.rows[i] }, { fmt: XL.PCT2, bold: true, fill: XL.BAND });
         dG.forEach((_, j) => {
-          const g = `${colL(2 + j)}$${T + 1}`, w = `$A${r}`, LN = colL(1 + N);
-          const f = `IF(${w}>${g},MAX(0,(SUMPRODUCT($B$${B.fcff}:$${LN}$${B.fcff},1/(1+${w})^$B$${B.yr}:$${LN}$${B.yr})+$${LN}$${B.nopat}*(1+${g})*(1-${g}/$${BC}$${A.ronic})/(${w}-${g})/(1+${w})^${N})*IF($B$${S.mid}=1,(1+${w})^0.5,1)+$B$${S.nc}-$B$${S.nci})/$B$${S.sh},"")`;
+          const g = `${colL(2 + j)}$${T + 1}`, w = `$A${r}`, h = at(j), ronic = `MAX(${w}+${X("spread")},${g}+0.01)`;
+          const capT = `MAX(0,${X("dep")}+${g}/${ronic}*(${X("mT")}-${X("dep")})*(1-${X("tax")})-${X("nwc")}*${g}/(1+${g}))`;
+          const flows = `(${row(h.pre)}-${row(h.rev)}*(${X("capex")}+(${capT}-${X("capex")})*(${row(B.yr)}>${FD})*(${row(B.yr)}-${FD})/${N - FD}))`;
+          const f = `IF(${w}>${g},MAX(0,(SUMPRODUCT(${flows}/(1+${w})^${row(B.yr)})+$${LN}$${h.nopat}*(1+${g})*(1-${g}/${ronic})/(${w}-${g})/(1+${w})^${N})*IF($B$${S.mid}=1,(1+${w})^0.5,1)+$B$${S.nc}-$B$${S.nci})/$B$${S.sh},"")`;
           put(ws, r, 2 + j, { f, r: sens.grid[i][j] }, { fmt: XL.RS, fill: i === 2 && j === 2 ? C.HI : undefined, bold: i === 2 && j === 2 });
         });
       });
-      put(ws, T + 8, 1, "The explicit 10-year cash flows stay as in the base case; only the discount rate and the terminal value change.", { color: C.GREY, size: 9 });
+      put(ws, T + 8, 1, "Each cell re-runs the base case at that WACC and terminal growth.", { color: C.GREY, size: 9 });
     }
     ws.views = [{ state: "frozen", xSplit: 1, ySplit: 0 }];
     printSetup(ws);

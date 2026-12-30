@@ -458,7 +458,7 @@
         };
         heat(X0, "Discount rate and terminal growth", "WACC", "Terminal growth", r.sensWG);
         heat(X0 + gw + 0.5, "Growth and margin", "Growth a year", "Cash EBITDA margin by year 5", r.sensGM);
-        tx(s12, `A deeper blue is a higher value. The base case, ${rs(mid)}, is in navy.${r.price ? ` Share price: ${rs(r.price)}.` : ""} On the left, the ten years of cash stay fixed.`,
+        tx(s12, `A deeper blue is a higher value. The base case, ${rs(mid)}, is in navy.${r.price ? ` Share price: ${rs(r.price)}.` : ""} Each cell is a full run of the model.`,
           { x: X0, y: BOTTOM - 0.42, w: WIDE, h: 0.42, fontSize: 12, color: GREY, valign: "middle" });
       }
 
@@ -478,7 +478,7 @@
       if (r.price) {
         const hh2 = H / 2;
         [["Revenue growth needed, years 1 to 5", isNum(r.impliedGrowth) ? pc(r.impliedGrowth) : "> 60%", `Base case ${pc(sc.base.g1)}${sc.best ? `, best case ${pc(sc.best.g1)}` : ""}.`],
-          ["Or cash EBITDA margin needed by year 5", isNum(r.impliedMargin) ? pc(r.impliedMargin) : "–", `Base case ${pc(sc.base.mT)}, five-year high ${pc(vp.f.mHigh)}.`]].forEach(([l, v, n], i) => {
+          ["Or cash EBITDA margin needed by year 5", isNum(r.impliedMargin) ? pc(r.impliedMargin) : "–", `Base case ${pc(sc.base.mT)}, five-year high ${pc(vp.f.mPeak)}.`]].forEach(([l, v, n], i) => {
           const yy = TOP + i * hh2, on = i === 0;
           if (on) box(s13, X0, yy, lw, hh2, NAVY, "Implied growth");
           tx(s13, l, { x: X0 + 0.3, y: yy + 0.24, w: lw - 0.4, h: 0.34, fontSize: 15, bold: true, color: on ? WHITE : INK, valign: "middle" });
