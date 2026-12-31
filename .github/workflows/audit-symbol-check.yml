@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: audit-symbol-check-\${{ github.ref }}
+  group: audit-symbol-check-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -22,13 +22,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: \${{ github.ref_name }}
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Verify secret is configured
         env:
-          ALPHAVANTAGE_KEY: \${{ secrets.ALPHAVANTAGE_KEY }}
+          ALPHAVANTAGE_KEY: ${{ secrets.ALPHAVANTAGE_KEY }}
         shell: bash
         run: |
           set -euo pipefail
@@ -56,7 +56,7 @@ jobs:
           git push origin "HEAD:$GITHUB_REF_NAME"
       - name: Check symbols (maximum 22 requests)
         env:
-          ALPHAVANTAGE_KEY: \${{ secrets.ALPHAVANTAGE_KEY }}
+          ALPHAVANTAGE_KEY: ${{ secrets.ALPHAVANTAGE_KEY }}
           WAIT_MS: '15000'
         shell: bash
         run: |
