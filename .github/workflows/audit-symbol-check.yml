@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: audit-symbol-check-${{ github.ref }}
+  group: audit-symbol-check-\${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -22,18 +22,22 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.ref_name }}
+          ref: \${{ github.ref_name }}
       - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Verify secret is configured
         env:
-          ALPHAVANTAGE_KEY: ${{ secrets.ALPHAVANTAGE_KEY }}
+          ALPHAVANTAGE_KEY: \${{ secrets.ALPHAVANTAGE_KEY }}
         shell: bash
         run: |
           set -euo pipefail
+          if [ -z "$ALPHAVANTAGE_KEY" ]; then
+            echo "ALPHAVANTAGE_KEY repository secret is missing. No API requests were made."
+            exit 1
+          fi
+          echo "::add-mask::$ALPHAVANTAGE_KEY"
       - name: Reserve today's single run
-        env:
         shell: bash
         run: |
           set -euo pipefail
@@ -44,7 +48,7 @@ jobs:
             echo "Safety stop: a symbol check has already been reserved for $today (India time). No API calls will be made."
             exit 1
           fi
-          printf '%s\\n' "$today" > "$marker"
+          printf '%s\n' "$today" > "$marker"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add "$marker"
@@ -52,16 +56,11 @@ jobs:
           git push origin "HEAD:$GITHUB_REF_NAME"
       - name: Check symbols (maximum 22 requests)
         env:
-          ALPHAVANTAGE_KEY: ${{ secrets.ALPHAVANTAGE_KEY }}
+          ALPHAVANTAGE_KEY: \${{ secrets.ALPHAVANTAGE_KEY }}
           WAIT_MS: '15000'
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "$ALPHAVANTAGE_KEY" ]; then
-            echo "ALPHAVANTAGE_KEY repository secret is missing. No API requests were made."
-            exit 1
-          fi
-          echo "::add-mask::$ALPHAVANTAGE_KEY"
           node scripts/update-prices.mjs check
       - name: Save report to audit branch only
         if: success()
