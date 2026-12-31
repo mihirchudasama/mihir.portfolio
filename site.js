@@ -28,7 +28,7 @@ class Portfolio extends Live {
       if (out.errors.length) { out.ok = false; return out; }
       let prev = f.rev, sumPV = 0, last = null, c5 = 0;
       // from year 6 capex moves to the steady level the terminal value assumes
-      const capT = Math.max(0, s.dep + (s.gT / s.ronic) * (s.mT - s.dep) * (1 - tax) - (s.nwc * s.gT) / (1 + s.gT));
+      const capT = Math.max(0, s.dep + (s.gT / s.ronic) * Math.max(0, s.mT - s.dep) * (1 - tax) - (s.nwc * s.gT) / (1 + s.gT));
       for (let t = 1; t <= N; t++) {
         const g = t <= F ? s.g1 : s.g1 + ((s.gT - s.g1) * (t - F)) / (N - F);
         const rev = prev * (1 + g), m = f.m0 + ((s.mT - f.m0) * Math.min(t, Mn)) / Mn;
@@ -43,10 +43,10 @@ class Portfolio extends Live {
         out.rows.push(last);
         prev = rev;
       }
-      const tv = (last.nopat * (1 + s.gT) * (1 - s.gT / s.ronic)) / (s.wacc - s.gT), pvTV = tv * last.df;
+      const tv = (last.nopat * (1 + s.gT) * (last.nopat > 0 ? 1 - s.gT / s.ronic : 1)) / (s.wacc - s.gT), pvTV = tv * last.df;
       const adj = midYear ? (1 + s.wacc) ** 0.5 : 1;
       const ev = (sumPV + pvTV) * adj, equityRaw = ev + f.netCash - f.nci, equity = Math.max(0, equityRaw);
-      if (equityRaw < 0) out.warnings.push('Debt is larger than the value of the business in this case, so equity is shown as zero.');
+      if (equityRaw < 0) out.warnings.push(f.netCash < 0 ? 'Debt is larger than the value of the business in this case, so equity is shown as zero.' : 'The business loses more than the company\'s net cash can cover in this case, so equity is shown as zero.');
       Object.assign(out, { capT, sumPV, tv, pvTV, ev, equityRaw, equity, perShare: equity / f.shares, tvShare: pvTV / (sumPV + pvTV), exitMultiple: tv / last.ebitda, adj });
       if (out.tvShare > 0.85) out.warnings.push('Terminal value is over 85% of value.');
       return out;
@@ -237,7 +237,7 @@ class Portfolio extends Live {
     }
   }
   componentWillUnmount() { if (this.fanEl && this.move) this.fanEl.removeEventListener('pointermove', this.move); this.io && this.io.disconnect(); this.ro && this.ro.disconnect(); }
-  CAPS = ['Six years of results, read straight from the PDFs.', 'Three cases, every assumption open to change, and the value of one share.', 'An 8-page report, an Excel model with 896 live formulas and a 14-slide deck.'];
+  CAPS = ['Six years of results, read straight from the PDFs.', 'Three cases, every assumption open to change, and the value of one share.', 'An 8-page report, an Excel model with 905 live formulas and a 14-slide deck.'];
   // line, year, ₹ crore, ₹ crore in full, page, own report?, printed line before / the figure / after
   FIGS = [["Revenue","FY2021","3,288","3,288.13","1,839",0,"Revenue from Operations 27 4,41,049","3,28,813",""],
     ["Revenue","FY2022","4,410","4,410.49","1,839",1,"Revenue from Operations 27","4,41,049","3,28,813"],
