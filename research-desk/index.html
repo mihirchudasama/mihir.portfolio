@@ -3,419 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Equity Research Desk</title>
+<title>Equity Research Desk, by Mihir Chudasama</title>
+<meta name="description" content="An equity research application that runs in the browser. Give it annual report PDFs: it finds the financial statements, links every figure to its page, checks that the accounts tie, scores earnings quality, runs a ten-year DCF and writes an Excel model, a PDF report and a PowerPoint deck.">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
-<meta name="description" content="A browser tool that turns company annual report PDFs into an equity research pack. Drop in reports and it finds the financial statements, links every figure to its page, checks that the accounts tie out, scores earnings quality, runs a ten-year DCF with worst, base and best cases, and exports an Excel model, a PDF report and a PowerPoint deck. Clean white design with large plain type, rounded panels, blue buttons and yellow highlights; also known as a financial statement analyser, valuation model or research report generator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap">
-<style>
-/* The website's look: white page, one plain typeface, soft rounded panels, blue for action, yellow for the number being followed. */
-:root{color-scheme:light;--ink:#0c1a3a;--mute:#53607c;--blue:#1f5be0;--deep:#1547b8;--sky:#dfe9ff;--mist:#f3f6fb;--line:#dfe5ef;--sun:#ffd35c;--loss:#ff8562;
---s1:#1f5be0;--s2:#a9c3fa;--s3:#0c1a3a;--ok:#0b6b45;--bad:#b3300f;--grid:#dfe5ef;--sans:"Schibsted Grotesk","Helvetica Neue",Arial,sans-serif;--r:28px;--gap:20px;--pad:clamp(20px,3.4vw,44px)}
-*{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:84px}
-body{margin:0;background:#fff;color:var(--ink);font:17px/1.5 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
-h1,h2,h3,p,ul,dl,dd{margin:0}ul{padding:0;list-style:none}p,li,dd{text-wrap:pretty}
-h1,h2,h3{font-weight:600;text-wrap:balance}
-h1{font-size:clamp(46px,6.6vw,92px);line-height:1;letter-spacing:-.05em}
-h2{font-size:clamp(34px,4.4vw,60px);line-height:1.04;letter-spacing:-.04em}
-h3{font-size:20px;line-height:1.25;letter-spacing:-.01em}
-a{color:inherit}
-button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer}
-:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
-.hero :focus-visible,.foot :focus-visible{outline-color:var(--sun)}.paper :focus-visible{outline-color:var(--ink)}
-.wrap{max-width:1240px;margin:0 auto;padding:0 var(--pad)}
-.muted{color:var(--mute)}.small{font-size:16px}.scroll{overflow-x:auto}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-[hidden]{display:none!important}
-summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:none}
-.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-
-/* buttons and switches */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:52px;padding:0 26px;border:0;border-radius:26px;background:var(--mist);color:var(--ink);font-weight:600;text-decoration:none;white-space:nowrap;transition:background-color .15s}
-.btn:hover{background:var(--sky)}
-.btn.primary{background:var(--blue);color:#fff}.btn.primary:hover{background:var(--deep)}
-.btn.s{min-height:46px;padding:0 20px;border-radius:23px;font-size:16px}
-.btn.on{background:#fff}.btn.on:hover{background:var(--sky)}
-.btn[disabled]{opacity:.45;cursor:not-allowed}
-.btn.link{min-height:44px;padding:0;border-radius:4px;background:none;text-decoration:underline;text-underline-offset:5px}.btn.link:hover{background:none;text-decoration-thickness:2px}
-.seg{display:inline-flex;gap:4px;padding:5px;border-radius:28px;background:var(--mist)}
-.seg button{min-height:44px;padding:0 20px;border:0;border-radius:22px;background:none;font-size:16px;font-weight:500}
-.seg button:hover{color:var(--blue)}
-.seg button[aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 2px 8px -2px rgba(12,26,58,.25)}
-.plus{width:14px;height:14px;flex:none;fill:none;stroke:var(--blue);stroke-width:2;transition:transform .2s}
-details[open]>summary .plus{transform:rotate(45deg)}
-
-/* top bar, as on the website */
-.top .wrap{display:flex;align-items:center;gap:8px 22px;min-height:64px}
-.top a{display:inline-flex;align-items:center;min-height:44px;font-size:17px;font-weight:500;text-decoration:none;white-space:nowrap}
-.top a:hover{color:var(--blue)}
-.top .me{font-weight:600}
-.top .brand{color:var(--mute)}
-.spacer{flex:1}
-.cl{display:flex;align-items:center}
-.top.app .back{display:none}
-
-/* opening: a blank statement waiting for its numbers */
-.hero{background:var(--blue);color:#fff;overflow:hidden}
-.land{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px clamp(48px,7vw,104px);align-items:center;min-height:calc(100vh - 64px);padding-top:40px;padding-bottom:64px}
-.land h1{font-size:clamp(36px,5vw,72px);text-wrap:nowrap}
-.lede{padding:22px 0 30px;max-width:520px;font-size:20px;line-height:1.45;color:#dbe6ff}
-.rn li{display:flex;justify-content:space-between;gap:16px;padding:13px 0;border-top:1px solid rgba(255,255,255,.24)}
-.rn strong{font-weight:600;white-space:nowrap}
-.drop{position:relative;z-index:0}
-.drop::before,.drop::after{content:"";position:absolute;z-index:-1;inset:0 0 auto;height:min(100%,560px);border-radius:14px;transition:transform .45s cubic-bezier(.2,.9,.25,1)}
-.drop::before{background:#a9c3fa;transform:rotate(-6deg) translate(-10px,4px)}
-.drop::after{background:#dfe9ff;transform:rotate(4deg) translate(12px,2px)}
-.drop.over::before{transform:rotate(-12deg) translate(-34px,8px)}.drop.over::after{transform:rotate(10deg) translate(36px,6px)}
-.paper{border-radius:14px;background:#fff;color:var(--ink);box-shadow:0 30px 60px -28px rgba(4,14,54,.65)}
-.blank{width:100%;border-collapse:collapse;table-layout:fixed;font-size:16px;color:var(--mute)}
-.blank th{width:31%;padding:0 0 0 28px;text-align:left;font-weight:400}
-.blank td{height:46px;padding:0 24px 0 0;text-align:right}
-.blank tr+tr>*,.blank.b tr>*{border-top:1px solid #e9eef6}
-.blank tr.h>*{height:58px;color:var(--ink);font-weight:600}
-.blank i{display:block;width:62%;height:8px;margin-left:auto;border-radius:4px;background:#dfe5ef;transition:background-color .2s}
-.drop.over .blank i{background:var(--sun)}
-.ask{display:grid;justify-items:center;gap:4px;margin:0 -18px;padding:30px 20px 34px;border-radius:10px;background:var(--sun);text-align:center;transition:padding .3s cubic-bezier(.2,.9,.25,1)}
-.drop.over .ask{padding-top:46px;padding-bottom:50px}
-.ask h2{font-size:clamp(30px,3.2vw,43px)}
-.ask .row{justify-content:center;padding-top:18px}
-.ask .btn{background:#fff}.ask .btn:hover{background:var(--mist)}
-.ask .btn.primary{background:var(--ink);color:#fff}.ask .btn.primary:hover{background:#1d2f5c}
-.ask .btn.link{background:none}
-.smp{padding:16px 28px 0;font-size:16px;color:var(--mute)}
-.end{display:flex;justify-content:space-between;gap:16px;padding:14px 28px 22px;font-size:16px;color:var(--mute)}
-.end span:first-child{display:flex;align-items:center;gap:8px}.end span:last-child{flex:none}.end svg{width:17px;height:17px}
-.dropnote{width:100%;margin-top:16px;padding:16px 20px;border-radius:16px;background:#fff;text-align:left;font-size:16px}
-.dropnote b{display:flex;gap:8px;align-items:center;font-weight:600;color:var(--bad)}
-.dropnote ul{padding:4px 0 0 28px}.dropnote li{padding-top:4px}.dropnote li span{display:block;font-weight:600;word-break:break-all}
-
-/* reading: the marker runs down the page */
-.busy{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:32px clamp(40px,7vw,104px);align-content:center;align-items:center;min-height:calc(100vh - 64px);padding-top:40px;padding-bottom:56px}
-.busy .stat{font-size:20px;line-height:1.4}
-.pct{font-weight:600;letter-spacing:-.06em;font-size:clamp(104px,16vw,208px);line-height:.95;padding:6px 0 22px}
-.bar{height:14px;margin:0 0 18px;border-radius:7px;background:rgba(255,255,255,.2);overflow:hidden}
-.bar i{display:block;height:100%;width:0;border-radius:7px;background:var(--sun);transition:width .25s}
-.busy .btn{margin-top:26px;background:rgba(255,255,255,.16);color:#fff}.busy .btn:hover{background:rgba(255,255,255,.28)}
-.scan{position:relative;padding:44px 0 40px;border-radius:10px;background:#fff;color:var(--ink);box-shadow:0 34px 60px -30px rgba(4,14,54,.6);transform:rotate(2deg)}
-.scan i{display:block;height:8px;margin:0 40px 17px;border-radius:4px;background:#e4e9f2}
-.scan p{position:absolute;left:0;right:0;top:calc(26px + var(--p,0) * (100% - 104px));padding:12px 40px;background:var(--sun);font-size:18px;font-weight:600;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:top .35s linear}
-.chips{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 48px;min-height:128px;align-content:start}
-.chip{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid rgba(255,255,255,.24)}.chip b{font-weight:600}
-
-/* the company */
-.co{padding-top:clamp(28px,4vw,52px);padding-bottom:36px}
-.ti{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:36px clamp(36px,6vw,88px);align-items:end}
-#coName{outline:none;max-width:100%;overflow-wrap:anywhere;border-radius:10px}
-#coName:hover{color:var(--blue)}
-#coName:focus{color:var(--ink);box-shadow:0 4px 0 var(--sun)}
-.find{padding:20px 0 28px;max-width:620px;font-size:clamp(19px,1.9vw,23px);line-height:1.42;color:var(--mute)}
-#runlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 28px}
-#runlist li>*{display:flex;flex-direction:column-reverse;gap:4px;text-decoration:none}
-#runlist strong{font-size:clamp(28px,3vw,42px);font-weight:600;line-height:1.05;letter-spacing:-.04em;white-space:nowrap}
-#runlist span{font-size:16px;line-height:1.3;color:var(--mute)}
-#runlist a:hover{color:var(--blue)}#runlist a:hover span{color:var(--blue)}
-.run>p{padding-top:22px;font-size:16px;color:var(--mute)}
-.co.slim{padding-top:20px;padding-bottom:18px}
-.co.slim .ti{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px}
-.co.slim .ti>div:first-child{display:contents}
-.co.slim h1{font-size:clamp(28px,2.9vw,38px);letter-spacing:-.035em}
-.co.slim .find,.co.slim .run{display:none}
-.warnbox{display:flex;gap:12px;align-items:flex-start;margin-bottom:18px;padding:16px 20px;border-radius:18px;background:#fff1c9;font-weight:500}
-.warnbox svg{margin-top:3px}
-.tabbar{position:sticky;top:0;z-index:20;padding:9px 0;background:rgba(255,255,255,.96)}
-#tabs{display:inline-flex;gap:4px;max-width:100%;padding:5px;border-radius:29px;background:var(--mist);overflow-x:auto;scrollbar-width:none;vertical-align:top}
-#tabs::-webkit-scrollbar{display:none}
-#tabs a{flex:none;display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:23px;font-weight:500;text-decoration:none}
-#tabs a:hover{color:var(--blue)}
-#tabs a[aria-current=page]{background:var(--ink);color:#fff;font-weight:600}
-#tabs a:focus-visible{outline-offset:-3px}#tabs a[aria-current=page]:focus-visible{outline-color:var(--sun)}
-
-/* panels */
-#app{padding:clamp(20px,3vw,34px) 0 clamp(64px,8vw,104px)}
-.view{display:none}.view.on{display:block;animation:fade .2s ease-out}
-@keyframes fade{from{opacity:0}to{opacity:1}}
-.h2row{display:flex;align-items:end;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;padding:12px 0 32px}
-.h2row p{padding-top:12px;font-size:19px;line-height:1.4;color:var(--mute)}
-.bento{display:grid;gap:var(--gap)}
-.card{padding:26px 28px 28px;border-radius:var(--r);background:var(--mist)}
-.card.sky{background:var(--sky)}.card.sun{background:var(--sun)}
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap)}
-.kpi{position:relative;display:flex;flex-direction:column;align-items:flex-start;min-height:204px;padding:22px 24px 24px;border-radius:var(--r);background:var(--mist)}
-.kpi:first-child{background:var(--blue);color:#fff}
-.kpi .l{font-weight:500}
-.kpi .v{flex:1;padding-top:8px;font-weight:600;font-size:clamp(34px,3.95vw,52px);line-height:1.08;letter-spacing:-.045em;white-space:nowrap}
-.delta{display:inline-flex;align-items:center;gap:5px;font-weight:600;font-size:16px;white-space:nowrap}
-.delta svg{width:16px;height:16px;stroke-width:2.6}
-.delta.good{color:var(--ok)}.delta.bad{color:var(--bad)}.delta.flat{color:var(--mute)}
-.kpi:first-child .delta,.vw .delta{color:#fff}
-.spark{position:absolute;right:24px;bottom:26px;width:96px;height:48px;overflow:visible}
-.grid2{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--gap)}
-.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}.grid3 .card{padding:24px 24px 22px}
-.stack{display:grid;gap:var(--gap);align-content:start}
-.chart{position:relative}
-.chart svg{display:block;width:100%;overflow:visible}
-.legend,.ffleg{display:flex;flex-wrap:wrap;gap:2px 18px;padding:6px 0 14px;font-size:16px}
-.ffleg span{text-wrap:balance}.legend i,.ffleg i{display:inline-block;width:13px;height:13px;margin-right:8px;border-radius:4px;vertical-align:-1px}
-.pk{cursor:pointer;transition:fill .15s}.pk:hover,.pk:focus-visible{fill:var(--sun)!important;outline:0}
-.tip{position:absolute;z-index:5;display:none;pointer-events:none;padding:10px 14px;border-radius:14px;background:var(--ink);color:#fff;font-size:15px;line-height:1.5;white-space:nowrap}
-.tip i{display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:3px}
-.tip small{display:block;padding-top:2px;font-size:14px;color:var(--sun)}
-.ins{display:grid;align-content:stretch;padding:14px 28px}
-.ins .it{display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between;gap:20px;padding:12px 0}
-.ins .it+.it{border-top:1px solid rgba(12,26,58,.14)}
-.ins b{flex:none;font-weight:600;font-size:clamp(25px,2.5vw,33px);line-height:1.1;letter-spacing:-.04em;white-space:nowrap}
-.next{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:var(--gap)}
-.next>a{display:grid;gap:4px;align-content:start;padding:24px 28px 26px;border-radius:var(--r);background:var(--mist);text-decoration:none;transition:background-color .15s}
-.next>a:hover{background:var(--sky)}
-.next>a[href="#valuation"]{background:var(--sun)}.next>a[href="#valuation"]:hover{background:#ffdd80}
-.next span{font-weight:500}
-.next b{font-size:clamp(25px,2.4vw,31px);font-weight:600;line-height:1.15;letter-spacing:-.035em}
-.next small{font-size:16px}
-.next>a:not([href="#valuation"]) small{color:var(--mute)}
-
-/* statements */
-.table{border:1px solid var(--line);border-radius:var(--r);overflow:hidden}.table.scroll{overflow-x:auto}
-.tbl{width:100%;border-collapse:collapse;font-size:17px}
-.tbl th,.tbl td{height:48px;padding:0 14px;border-bottom:1px solid #e9eef6;text-align:right;white-space:nowrap}
-.tbl th:first-child,.tbl td:first-child{text-align:left;white-space:normal;min-width:210px;line-height:1.25}
-.tbl thead th{font-weight:600}
-#stTable{border-collapse:separate;border-spacing:0}
-#stTable th:first-child,#stTable td:first-child{position:sticky;left:0;z-index:1;padding-left:26px;background:#fff}
-#stTable th:last-child,#stTable td:last-child{padding-right:26px}
-#stTable thead th{height:60px;color:var(--mute);font-weight:500}
-#stTable td{font-weight:500}#stTable td:first-child{font-weight:400}
-#stTable tr.sec td{height:64px;padding-top:12px;background:var(--mist);font-size:21px;font-weight:600;letter-spacing:-.02em;border-bottom:0}
-#stTable tbody tr:last-child td{border-bottom:0}
-.tbl tr.der td{color:var(--mute)}.tbl tr.der td:first-child{color:var(--ink)}
-.cell{min-height:40px;margin:0 -11px;padding:0 11px;border:0;border-radius:12px;background:none;font-weight:600}
-.cell:hover,.cell:focus-visible{box-shadow:inset 0 0 0 2px var(--sun)}
-.cell.sel{background:var(--sun)}
-.cell.restated{text-decoration:underline;text-decoration-color:var(--loss);text-decoration-thickness:3px;text-underline-offset:5px}
-
-/* quality */
-.dots{display:flex;flex-wrap:wrap;gap:8px;padding-top:22px}.dots i{width:clamp(16px,2.1vw,26px);aspect-ratio:1;border-radius:50%;background:var(--blue)}.dots .watch{background:var(--sun)}.dots .flag{background:var(--loss)}.dots .na{background:var(--line)}
-.qgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:var(--gap);align-items:start}
-.grp{padding:20px 14px 14px;border-radius:var(--r);background:var(--mist)}
-.grp.watch{background:var(--sun)}.grp.flag{background:var(--loss)}.grp.na{background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
-.grp h3{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:2px 14px 12px;font-size:clamp(24px,2.4vw,30px);letter-spacing:-.03em}
-.ro{border-top:1px solid rgba(12,26,58,.16)}
-.ro[open]{border-radius:18px;border-color:transparent;background:#fff}.ro[open]+.ro{border-color:transparent}
-.ro summary{display:grid;grid-template-columns:minmax(0,1fr) auto 14px;gap:14px;align-items:center;min-height:60px;padding:10px 14px;border-radius:18px;line-height:1.3}
-.ro summary:hover{background:rgba(255,255,255,.55)}
-.ro strong{text-align:right;font-weight:600}.ro small{display:block;font-size:15px;font-weight:400}
-.ro .plus{stroke:var(--ink)}
-.ro .body{display:grid;gap:10px;padding:0 44px 20px 14px;font-size:16px;color:var(--mute)}.ro .body p::first-letter{text-transform:uppercase}
-
-/* market and valuation */
-.fld{display:grid;gap:6px;font-size:16px}
-.in{display:flex;align-items:center;border:1px solid #b9c4d6;border-radius:14px;background:#fff;padding:0 14px}
-.in:focus-within{outline:3px solid var(--blue);outline-offset:1px}
-.in input,.in select{width:100%;min-height:46px;border:0;outline:0;background:none;font-size:18px;font-weight:600;color:var(--blue)}
-.in input[type=number]{text-align:right}
-.in input::placeholder,.pin input::placeholder,.peers input::placeholder{color:#8792a8;font-weight:400}
-.u{margin-left:5px;color:var(--mute);white-space:nowrap}
-.mtop{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:var(--gap)}
-.sun .in{border-color:transparent}
-.pin{display:flex;align-items:baseline;gap:2px;margin:0 0 20px;border-bottom:4px solid var(--ink);font-weight:600;font-size:clamp(56px,6.4vw,88px);line-height:1.12;letter-spacing:-.05em}
-.pin input{width:100%;padding:0;border:0;outline:0;background:none;letter-spacing:inherit;-moz-appearance:textfield}
-.pin input::-webkit-inner-spin-button{display:none}
-.pin:focus-within{border-color:var(--blue)}
-.prow{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:12px;align-items:end;margin-bottom:14px}
-.mtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:1fr 1fr auto;gap:var(--gap)}
-.mt{display:flex;flex-direction:column;gap:2px;padding:20px 22px;border-radius:24px;background:var(--mist)}
-.mt .l{font-weight:500}
-.mt b{flex:1;font-weight:600;font-size:clamp(28px,2.75vw,38px);line-height:1.2;letter-spacing:-.045em;white-space:nowrap}.mt b.long{font-size:clamp(22px,2.1vw,29px)}
-.mt .n{font-size:15px;color:var(--mute);min-height:22px}
-.mt.empty b{color:#8792a8}
-.mnote{grid-column:1/-1;font-size:16px;color:var(--mute)}
-.hal{paint-order:stroke;stroke:var(--mist);stroke-width:5px;stroke-linejoin:round}
-.mi{display:grid;grid-template-columns:minmax(0,1fr) 120px 78px 28px;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
-.mi:first-child{border-top:0}
-.mi .in input{min-height:42px}
-.mi label{line-height:1.25}
-.mi .st{font-size:15px;color:var(--mute)}.mi .st.you{color:var(--blue);font-weight:600}
-.src{display:grid;place-items:center;width:28px;height:44px;color:var(--mute)}.src svg{width:17px;height:17px}a.src:hover{color:var(--blue)}
-.wacc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:20px}
-.wacc div{padding:14px 16px 15px;border-radius:18px;background:#fff;font-size:15px;line-height:1.3}
-.wacc b{display:block;font-weight:600;font-size:27px;line-height:1.2;letter-spacing:-.035em}
-.wacc .big{background:var(--blue);color:#fff}
-.implied{display:grid;gap:22px;padding-top:10px}
-.implied div{line-height:1.35}
-.implied b{display:block;padding-bottom:4px;font-weight:600;font-size:clamp(50px,5.4vw,74px);line-height:1;letter-spacing:-.05em}
-.implied span{display:block;color:var(--mute)}
-.tbl.peers th,.tbl.peers td{height:auto;padding:4px 8px 4px 0;border-bottom:0}
-.tbl.peers td:first-child,.tbl.peers th:first-child{min-width:0}
-.tbl.peers thead th{font-weight:400;color:var(--mute)}
-.peers input{width:100%;min-height:46px;padding:0 12px;border:1px solid #b9c4d6;border-radius:14px;background:#fff;color:var(--blue);font-weight:600}
-.peers input[type=number]{width:92px;text-align:right}
-.xbtn{display:grid;place-items:center;width:40px;height:44px;border:0;border-radius:12px;background:none;color:var(--mute)}.xbtn:hover{background:#fff;color:var(--bad)}
-.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
-.kv div{padding:12px 16px 13px;border-radius:18px;background:#fff;font-size:15px}
-.kv b{display:block;font-weight:600;font-size:26px;line-height:1.2;letter-spacing:-.035em}
-.mfoot{padding-top:18px}.card .btn.s{background:#fff}.card .btn.s:hover{background:var(--sky)}
-.dcf{border-radius:32px;background:#fff;box-shadow:0 0 0 1px var(--line),0 30px 70px -40px rgba(12,26,58,.35);overflow:hidden}
-.vhero{display:grid;grid-template-columns:repeat(3,minmax(0,2.5fr)) minmax(0,4.5fr)}
-.sc{display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:148px;padding:20px 24px 20px;border:0;background:var(--mist);box-shadow:inset -1px -1px 0 var(--line);text-align:left}
-.sc:hover{background:var(--sky)}
-.sc[aria-pressed=true]{background:#fff;box-shadow:inset -1px 0 0 var(--line),inset 0 4px 0 var(--blue)}
-.sc:focus-visible{outline-offset:-4px}
-.sc .l{display:flex;justify-content:space-between;gap:8px;font-weight:600}.sc .l span{font-weight:400}
-.sc b{font-weight:600;font-size:clamp(28px,3.5vw,45px);line-height:1;letter-spacing:-.045em;white-space:nowrap}
-.vw{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 14px;padding:16px 28px;background:var(--blue);color:#fff}
-.vw .l{line-height:1.35}.vw .l b{font-weight:600}
-.vbig{font-weight:600;font-size:clamp(50px,5.6vw,76px);line-height:1;letter-spacing:-.05em;white-space:nowrap}
-.vcmp{display:flex;align-items:center;gap:8px}
-.addp{display:inline-flex;align-items:center;min-height:32px;text-underline-offset:5px}
-.vgrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
-.vgrid>*{padding:26px 28px 24px}.vgrid>*+*{border-left:1px solid var(--line)}
-.tbl.atab th,.tbl.atab td{height:auto;padding:6px 4px}
-.tbl.atab td:first-child,.tbl.atab th:first-child{min-width:0;padding-left:0}
-.tbl.atab thead th{color:var(--mute);font-weight:400}.tbl.atab thead .on{color:var(--ink);font-weight:600}
-.atab tr:last-child td{border-bottom:0}
-.ain{width:74px;min-height:42px;padding:0 9px;border:1px solid transparent;border-radius:12px;background:var(--mist);color:var(--blue);font-size:17px;font-weight:600;text-align:right;-moz-appearance:textfield}
-.ain::-webkit-inner-spin-button{display:none}
-.ain.on{border-color:#b9c4d6;background:#fff}
-.how{margin-top:12px;border-radius:18px;background:var(--mist)}
-.how>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:52px;padding:0 18px;font-weight:600}
-.how dl,.how p{padding:0 18px}.how p{padding-top:14px;padding-bottom:18px}
-.how dt{font-weight:600;padding-top:12px;font-size:16px}.how dt:first-child{padding-top:0}.how dd{font-size:16px;line-height:1.45;color:var(--mute)}
-.work{min-width:1010px;font-size:15px;margin-top:14px}
-.tbl.work th,.tbl.work td{height:auto;padding:9px 8px;font-weight:400}
-.tbl.work th:first-child{position:sticky;left:0;min-width:172px;padding-left:0;background:#fff}
-.work thead th{vertical-align:bottom}.work thead th small{display:block;font-weight:400;font-size:14px;color:var(--mute)}
-.tbl.work thead th{font-weight:600}.tbl.work thead th:first-child{font-weight:400;color:var(--mute)}
-.work .act{background:var(--mist)}
-.tbl.work tr.st th,.tbl.work tr.st td{font-weight:600}
-.table.pad{padding:26px 28px 20px}
-.dq{display:flex;justify-content:space-between;gap:10px}
-.dq li{display:grid;grid-template-columns:auto auto;grid-template-areas:"o n" ". l";column-gap:12px;align-items:baseline;justify-content:start}
-.dq li:first-child{column-gap:0}
-.dq span,.dq strong{font-weight:600;font-size:34px;line-height:1.1;letter-spacing:-.04em;white-space:nowrap}
-.dq span{grid-area:o;color:var(--mute)}.dq strong{grid-area:n}.dq p{grid-area:l;font-size:16px}
-.dq .r strong{color:var(--blue)}
-#valKv{padding-top:22px;color:var(--mute)}
-#ffChart svg{display:block;width:100%;overflow:visible}
-.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
-.two .card{padding:24px 24px 24px}.two h3{padding-bottom:16px}
-.heat{table-layout:fixed;border-radius:18px;background:#fff;overflow:hidden}
-.tbl.heat th,.tbl.heat td{min-width:0;height:48px;padding:0 4px;text-align:center;font-weight:600}
-.tbl.heat tr:last-child>*{border-bottom:0}
-.tbl.heat thead tr:first-child th{height:44px;border-bottom:0;font-weight:400;font-size:16px;color:var(--mute);line-height:1.2;white-space:normal}
-.tbl.heat thead tr:first-child th:first-child{padding-left:16px;text-align:left;vertical-align:bottom;padding-bottom:13px;border-bottom:1px solid #e9eef6}
-.tbl.heat tbody th{padding-left:16px;text-align:left}
-.err{color:var(--bad);font-weight:600}
-.fine{padding-top:4px}
-
-/* decisions */
-.items{padding:12px 14px;border-radius:var(--r);background:var(--mist)}
-.items .ro:first-child{border-top:0}
-.items .ro summary{grid-template-columns:30px minmax(0,1fr) auto 14px;min-height:66px}
-.items .ic{width:30px;height:30px;padding:7px;border-radius:50%;stroke-width:3;background:var(--blue);color:#fff}
-.items .ic.pend{background:var(--loss);color:var(--ink)}.items .ic.man{background:var(--sun);color:var(--ink)}
-.items .ro .body{padding-left:58px}
-.over{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-top:6px}
-.over .btn.s{background:var(--mist)}.over .btn.s:hover{background:var(--sky)}
-.over select,.rbox input,.rbox select,textarea{min-height:46px;border:1px solid #b9c4d6;border-radius:14px;background:#fff;padding:0 12px;color:var(--blue);font-weight:600}
-.more{margin-top:var(--gap);border-radius:var(--r);background:var(--mist)}
-.more>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:72px;padding:0 28px;border-radius:var(--r);font-size:20px;font-weight:600}
-.more>summary:hover{color:var(--blue)}
-.more>:not(summary){margin-left:28px;margin-right:28px}.more>:last-child{padding-bottom:28px}
-.more .btn.s:not(.primary){background:#fff}.more .btn.s:not(.primary):hover{background:var(--sky)}
-.rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px;padding-top:24px}
-.rbox{display:grid;gap:10px;align-content:start;padding:20px;border-radius:20px;background:#fff}
-.rbox h3{font-size:18px}
-.rbox .f{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:10px;align-items:center;font-size:16px;line-height:1.25}
-.rbox input,.rbox select{width:100%;text-align:right}
-textarea{width:100%;min-height:180px;padding:14px;font:400 14px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--ink)}
-
-/* download */
-.xgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
-.x{display:flex;flex-direction:column;align-items:flex-start;padding:28px;border-radius:36px;background:var(--sky)}
-.x:nth-child(2){background:var(--sun)}.x:nth-child(3){background:var(--blue);color:#fff}
-.x h3{font-size:clamp(25px,2.5vw,32px);letter-spacing:-.035em}
-.x svg.pv{display:block;width:100%;height:auto;margin:6px 0 10px;overflow:visible}
-.x p{flex:1;padding:0 0 22px}
-.x .btn{background:#fff;color:var(--ink)}.x .btn:hover{background:var(--mist)}
-.x:nth-child(3) :focus-visible{outline-color:var(--sun)}
-.gate:not(:empty){margin-bottom:8px}
-.msg{min-height:26px;padding-top:20px;font-weight:600}
-
-/* end */
-.foot{width:min(100% - 2*var(--pad),1240px - 2*var(--pad));margin:0 auto var(--pad);border-radius:40px;background:var(--blue);color:#fff}
-.foot .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:26px 40px;padding-top:clamp(44px,6vw,76px);padding-bottom:clamp(44px,6vw,76px)}
-.foot p{font-weight:600;font-size:clamp(32px,4.2vw,56px);line-height:1.06;letter-spacing:-.04em}
-.foot .btn{background:#fff;color:var(--ink)}.foot .btn:hover{background:var(--sky)}
-
-/* where a figure came from */
-.drawer{position:fixed;top:12px;right:12px;bottom:12px;z-index:40;display:flex;flex-direction:column;width:min(600px,calc(100vw - 24px));border-radius:var(--r);background:#fff;box-shadow:0 0 0 1px var(--line),0 30px 90px rgba(12,26,58,.36);overflow:hidden;animation:slide .25s cubic-bezier(.2,.9,.25,1)}
-@keyframes slide{from{transform:translateX(48px);opacity:0}to{transform:none;opacity:1}}
-.drawer header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:22px 20px 0 28px}
-.drawer header p{color:var(--mute)}
-.drawer h2{font-size:21px;line-height:1.3;letter-spacing:-.015em}
-.x-close{display:grid;place-items:center;flex:none;width:46px;height:46px;border:0;border-radius:50%;background:var(--mist)}.x-close:hover{background:var(--sky)}
-.drawer .body{overflow:auto;padding:8px 28px 32px}
-.val{font-weight:600;font-size:clamp(40px,6vw,62px);line-height:1.1;letter-spacing:-.05em}
-.strip{margin:18px 0 18px;padding:22px 0 20px;border-radius:8px;box-shadow:0 0 0 1px var(--line),0 24px 44px -30px rgba(12,26,58,.45);background:#fff}
-.strip i{display:block;height:7px;margin:11px 26px;border-radius:4px;background:#e4e9f2}
-.excerpt{margin:16px 0;padding:13px 26px;background:var(--sun);font-size:18px;line-height:1.45;overflow-wrap:anywhere}
-.excerpt mark{background:none;color:inherit;font-size:21px;font-weight:700}
-.note{margin-top:16px;padding:14px 18px;border-radius:16px;background:var(--mist)}
-#dwPage{padding-top:22px}
-.page{position:relative;max-height:62vh;overflow:auto;border:1px solid var(--line);border-radius:14px;background:#fff}
-.page canvas{display:block}.page .sheetpos{position:relative}
-.page .mark{position:absolute;border-radius:4px;background:var(--sun);mix-blend-mode:multiply;pointer-events:none}
-.toast{position:fixed;left:50%;bottom:24px;z-index:50;display:none;transform:translateX(-50%);max-width:min(560px,92vw);padding:14px 24px;border-radius:26px;background:var(--ink);color:#fff;font-weight:500;box-shadow:0 0 0 2px #fff}
-
-@media(max-width:1099px){.dq span,.dq strong{font-size:27px}.mi{grid-template-columns:minmax(0,1fr) 110px 28px}.mi .st{display:none}.vw{align-content:center;padding:14px 20px}.ain{width:62px}.sc{padding:16px 16px 18px}.vgrid>*{padding:22px 20px}}
-@media(min-width:860px) and (max-width:1099px){.vw .l br{display:none}}
-@media(max-width:999px){.land,.busy{grid-template-columns:minmax(0,1fr);min-height:0;padding-top:32px}.busy{min-height:calc(100vh - 60px);align-content:start}.scan{display:none}.drop{max-width:620px;width:100%;justify-self:center}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2,.grid3{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:859px){.ti,.mtop,.two,.xgrid{grid-template-columns:minmax(0,1fr)}.vgrid{grid-template-columns:minmax(0,1fr)}.vgrid>*+*{border-left:0;border-top:1px solid var(--line)}
-.vhero{grid-template-columns:repeat(3,minmax(0,1fr))}.vw{grid-column:1/-1;order:-1}.sc{min-height:116px;padding:14px 12px}.sc:nth-of-type(3){box-shadow:inset 0 -1px 0 var(--line)}.sc[aria-pressed=true]:nth-of-type(3){box-shadow:inset 0 4px 0 var(--blue)}.sc b{font-size:clamp(25px,7.2vw,40px)}
-#tabs a{padding:0 16px;font-size:16px}
-.dq{flex-direction:column;gap:0}.dq li,.dq li:first-child{grid-template-columns:22px minmax(0,1fr) auto;grid-template-areas:"o l n";column-gap:8px;justify-content:stretch;padding:10px 0}.dq li+li{border-top:1px solid var(--line)}.dq .r strong{font-size:38px}}
-@media(max-width:640px){:root{--r:24px;--gap:12px}
-.top .wrap{gap:4px 14px;min-height:60px}.top a{font-size:16px}.top.app .me{display:none}.top:not(.app) .brand{display:none}.top.app .brand{color:var(--ink);font-weight:600}
-.land h1{font-size:clamp(33px,10vw,46px)}.lede{font-size:18px}.ask{margin:0 -10px;padding:24px 14px 28px}.ask .btn{flex:1;padding:0 14px}.blank .p{display:none}.blank th{width:38%;padding-left:20px}.blank td{padding-right:18px}.smp,.end{padding-left:20px;padding-right:20px}.land{padding-bottom:44px}
-.drop::before{transform:rotate(-4deg)}.drop::after{transform:rotate(3deg)}
-.card,.grid3 .card,.two .card,.table.pad{padding:20px 18px 20px}.kpi{min-height:156px;padding:16px 16px 18px}.kpi .l{font-size:16px;line-height:1.25}.kpi .v{font-size:clamp(28px,8.4vw,38px)}.spark{right:14px;bottom:18px;width:44px;height:28px}.kpi .delta{font-size:14px;gap:4px}.kpi .delta svg{width:14px;height:14px}
-.ins{padding:8px 18px}.next>a{padding:20px 20px 22px}.tbl{font-size:16px}#stTable th:first-child,#stTable td:first-child{min-width:158px;padding-left:16px}#stTable th:last-child,#stTable td:last-child{padding-right:18px}
-.h2row{padding-bottom:22px}.h2row p{font-size:18px}.foot{border-radius:28px;width:calc(100% - 24px);margin-bottom:12px}.x{border-radius:28px;padding:24px}.more>summary{padding:0 20px;font-size:18px}.more>:not(summary){margin-left:18px;margin-right:18px}
-.drawer{top:8px;right:8px;bottom:8px;width:calc(100vw - 16px)}.drawer header{padding:18px 14px 0 20px}.drawer .body{padding:8px 20px 24px}}
-@media(max-width:560px){.prow{grid-template-columns:1fr 1fr}.prow .fld:first-child{grid-column:1/-1}.mtiles{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none}.mt{padding:16px 16px;border-radius:20px}
-.wacc{grid-template-columns:1fr 1fr}.peers input[type=number]{width:62px}.peers input{padding:0 8px}.ain{width:56px;font-size:16px;padding:0 6px}.atab{font-size:16px}
-.heat{font-size:14px}.tbl.heat thead tr:first-child th{font-size:14px}.tbl.heat thead tr:first-child th:first-child{width:19%;font-size:13px;letter-spacing:-.02em}.tbl.heat thead tr:first-child th:first-child,.tbl.heat tbody th{padding-left:9px;font-size:14px}.tbl.heat th,.tbl.heat td{padding:0 2px}.two .card{padding:20px 12px 14px}.two h3{padding-left:6px}
-.items .ro .body{padding:0 14px 18px}.items .ro summary{grid-template-columns:28px minmax(0,1fr) auto 12px;gap:10px;padding:10px 6px}.items .ic{width:28px;height:28px}.grp{padding:16px 8px 8px}.ro .body{padding-right:14px}}
-@media(max-width:380px){.spark{width:32px}.seg button{padding:0 14px}}
-.nodcf .bento,.nodcf #valReset,.nodcf .h2row p{display:none}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..700&amp;family=Source+Serif+4:opsz,wght@8..60,300..600&amp;display=swap">
+<link rel="stylesheet" href="desk.css">
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-
-<header class="top">
-  <div class="wrap">
-    <a class="me" href="../index.html" title="Back to my website">Mihir Chudasama</a>
-    <a class="brand" href="#" id="home">Equity Research Desk</a>
-    <span class="spacer"></span>
-    <a class="back" href="../index.html">Back to my website</a>
-    <button class="btn s" type="button" id="newBtn" hidden>New analysis</button>
-  </div>
-</header>
-
-<div class="hero" id="hero">
-<section class="wrap land" id="landing" aria-label="Start">
-  <div>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav"><div class="in"><a class="me" href="../index.html">Mihir Chudasama</a><button class="mb" type="button" aria-expanded="false" aria-controls="menu">Menu</button><nav id="menu" aria-label="Main"><ul><li><a href="../fund.html">Fund</a></li><li><a href="../research-desk/index.html" aria-current="page">Research Desk</a></li><li><a href="../dcf.html">DCF</a></li><li><a href="../work.html">Work</a></li><li><a href="../research.html">Research</a></li><li><a href="../about.html">About</a></li><li class="mo"><a href="#contact">Contact</a></li></ul></nav><a class="btn" href="#contact">Contact</a></div></header>
+<main id="main">
+<div id="landing" class="wrap start" aria-label="Start">
+  <div class="sl">
     <h1>Annual reports in.<br>Research pack out.</h1>
-    <p class="lede">Give it a listed company’s annual reports. It finds the financial statements, checks that they tie, scores earnings quality, runs a ten-year DCF and writes up the result.</p>
-    <ul class="rn">
-      <li><span>Every figure</span><strong>Linked to its page</strong></li>
-      <li><span>The valuation</span><strong>Worst, base and best case</strong></li>
-      <li><span>You get</span><strong>Excel, PDF, PowerPoint</strong></li>
-    </ul>
+    <p class="lead">Give it a listed company’s annual reports. It finds the financial statements, checks that they tie, scores earnings quality, runs a ten-year DCF and writes up the result.</p>
+    <section class="lib" aria-labelledby="libh"><h2 id="libh">Open a company</h2><ul id="lib"></ul></section>
   </div>
   <form class="drop" id="drop">
     <div class="paper">
@@ -426,159 +31,178 @@ textarea{width:100%;min-height:180px;padding:14px;font:400 14px/1.5 ui-monospace
       </tbody></table>
       <div class="ask">
         <h2>Drop annual reports here</h2>
-        <p>PDF, one or several years</p>
+        <p id="askSub">PDF, one or several years of the same company</p>
         <input type="file" id="files" accept="application/pdf,.pdf" multiple hidden>
-        <div class="row"><button class="btn primary" type="button" id="pick">Choose files</button><button class="btn" type="button" id="sample">Try the sample</button></div>
-        <button class="btn link" type="button" id="backBtn" hidden>Back to the analysis</button>
+        <ul class="queue" id="queue" aria-label="Files to read" hidden></ul>
+        <div class="row"><button class="btn primary" type="button" id="pick">Choose files</button><button class="btn go2" type="button" id="readBtn" hidden>Read</button></div>
         <div class="dropnote" id="dropNote" role="alert" hidden></div>
       </div>
       <table class="blank b" aria-hidden="true"><tbody>
         <tr><th>Net profit</th><td class="p"><i></i></td><td class="p"><i></i></td><td><i></i></td><td><i></i></td><td><i></i></td></tr>
         <tr><th>Total assets</th><td class="p"><i></i></td><td class="p"><i></i></td><td><i></i></td><td><i></i></td><td><i></i></td></tr>
       </tbody></table>
-      <p class="smp">The sample is five years of Blue Dart Express.</p>
-      <p class="end"><span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Files never leave your device</span><span id="ver">Version 7</span></p>
+      <p class="priv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Files never leave your device</p>
     </div>
   </form>
-</section>
-
-<section class="wrap busy" id="busy" aria-live="polite" hidden>
-  <div>
-    <p class="stat" id="busyTitle">Reading reports</p>
-    <p class="pct" id="pct">0%</p>
-    <div class="bar"><i id="barFill"></i></div>
-    <p class="stat" id="progText">Starting…</p>
-    <button class="btn" type="button" id="cancel">Cancel</button>
-  </div>
-  <div class="scan" aria-hidden="true"><i style="width:44%"></i><i style="width:72%"></i><i style="width:64%"></i><i style="width:78%"></i><i style="width:52%"></i><i style="width:70%"></i><i style="width:76%"></i><i style="width:48%"></i><i style="width:74%"></i><i style="width:60%"></i><i style="width:77%"></i><i style="width:40%"></i><p id="scanLine">Looking for the statements</p></div>
-  <div class="chips" id="found"></div>
-</section>
+  <ol class="how4" aria-label="What happens">
+    <li><b>Read</b>Every page is scanned for the three financial statements, scanned pages included.</li>
+    <li><b>Check</b>Each figure keeps its page, and the accounts must add up.</li>
+    <li><b>Value</b>A ten-year DCF in three cases, with your own assumptions.</li>
+    <li><b>Deliver</b>An Excel model, a PDF report and a PowerPoint deck.</li>
+  </ol>
 </div>
 
-<section class="wrap co" id="co" aria-label="Company" hidden>
-  <div class="ti">
-    <div>
-      <h1 id="coName" contenteditable="true" spellcheck="false" title="Click to rename"></h1>
-      <p class="find" id="finding"></p>
-      <div id="ovNote"></div>
-      <div class="seg" id="basisSeg" role="group" aria-label="Reporting basis"></div>
-    </div>
-    <div class="run"><ul id="runlist"></ul><p id="meta"></p></div>
+<section class="wrap busy" id="busy" aria-label="Reading" hidden>
+  <div class="bl">
+    <h1 id="busyTitle">Reading reports</h1>
+    <div class="meter"><p class="pct" id="pct">0%</p><div><div class="bar" role="progressbar" aria-labelledby="busyTitle" aria-valuemin="0" aria-valuemax="100" id="barBox"><i id="barFill"></i></div><p id="progText">Starting…</p></div></div>
+    <ol class="stages" id="stages"></ol>
+    <button class="btn alt" type="button" id="cancel">Cancel</button>
+    <p class="sr" id="liveBusy" aria-live="polite"></p>
+  </div>
+  <div class="br">
+    <div class="scan" aria-hidden="true"><i style="width:44%"></i><i style="width:72%"></i><i style="width:64%"></i><i style="width:78%"></i><i style="width:52%"></i><i style="width:70%"></i><i style="width:76%"></i><i style="width:48%"></i><i style="width:74%"></i><i style="width:60%"></i><i style="width:77%"></i><p id="scanLine">Looking for the statements</p></div>
+    <ul class="ftab" id="ftab" aria-label="Files"></ul>
+    <h2 class="cap" id="foundH" hidden>Statements found</h2>
+    <div class="chips" id="found"></div>
   </div>
 </section>
-<div class="tabbar" id="tabbar" hidden><div class="wrap"><nav id="tabs" aria-label="Views"></nav></div></div>
 
-<main id="app" hidden>
-<div class="wrap">
+<div class="desk" id="desk" hidden>
+  <div class="abar" id="abar"><div class="wrap">
+    <div class="sw"><button class="swb" type="button" id="swBtn" aria-expanded="false" aria-controls="swPop"><span><b id="swName"></b><small id="swMeta"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="swp" id="swPop" hidden><div id="swBasis"></div><h2>Companies in this browser</h2><ul id="swList"></ul><button class="btn alt" type="button" id="newBtn">Read new reports</button></div></div>
+    <div class="seg" id="basisSeg" role="group" aria-label="Reporting basis"></div>
+    <dl class="live" id="live"></dl>
+    <a class="btn" href="#export">Get the report</a>
+  </div></div>
+  <div class="wrap cols">
+    <aside class="rail" id="tabbar"><nav id="tabs" aria-label="Steps"></nav><p class="rn" id="meta"></p></aside>
+    <div id="app">
+
 <section class="view" id="v-overview" aria-label="Overview">
-  <div class="bento">
-    <div class="kpis" id="kpis"></div>
-    <div class="grid2">
-      <div class="card chart" id="chMain"></div>
-      <div class="card sky ins" id="insights"></div>
-    </div>
-    <div class="grid3">
-      <div class="card chart" id="chMargins"></div>
-      <div class="card chart" id="chReturns"></div>
-      <div class="card chart" id="chCash"></div>
-    </div>
-    <div class="next" id="next"></div>
-  </div>
+  <header class="vh"><h1 id="coName" contenteditable="true" spellcheck="false" title="Click to rename"></h1><p class="lead" id="finding"></p></header>
+  <div id="ovNote"></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="g2"><div class="card chart" id="chMain"></div><div class="card"><h3>What stands out</h3><div class="ins" id="insights"></div></div></div>
+  <div class="g3"><div class="card chart" id="chMargins"></div><div class="card chart" id="chReturns"></div><div class="card chart" id="chCash"></div></div>
+  <h2 class="cap">Where to go next</h2>
+  <div class="next" id="next"></div>
+  <h2 class="cap">How it was read</h2>
+  <ul id="runlist" class="runl"></ul>
 </section>
 
 <section class="view" id="v-statements" aria-label="Statements">
-  <div class="h2row"><div><h2>Every number knows its page</h2><p>Pick any figure to see the page and the printed line behind it.</p></div></div>
-  <div class="table scroll"><table class="tbl" id="stTable"></table></div>
+  <header class="vh"><h1>Every number knows its page</h1><p class="lead">Pick any figure to see the page and the printed line behind it.</p></header>
+  <div class="tools"><div class="seg" id="stSeg" role="group" aria-label="Choose a statement"></div><label class="find2"><span class="sr">Find a line</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M20 20l-4-4"/></svg><input id="stFind" type="search" placeholder="Find a line, such as receivables" autocomplete="off"></label><div class="seg" id="stMode" role="group" aria-label="Show"><button type="button" data-m="v" aria-pressed="true">₹ crore</button><button type="button" data-m="g" aria-pressed="false">Yearly change</button><button type="button" data-m="s" aria-pressed="false">Common size</button></div></div>
+  <div class="tbox scroll" id="stBox" tabindex="0" role="region" aria-label="Financial statements"><table class="tbl" id="stTable"></table></div>
+  <p class="small muted" id="stNote" aria-live="polite"></p>
 </section>
 
-<section class="view" id="v-quality" aria-label="Quality">
-  <div class="h2row"><div><h2 id="qhead"></h2><div class="dots" id="qdots" aria-hidden="true"></div><p id="qsub"></p></div></div>
+<section class="view" id="v-quality" aria-label="Checks">
+  <header class="vh"><h1 id="qhead"></h1><p class="lead" id="qsub"></p><div class="dots" id="qdots" aria-hidden="true"></div></header>
   <div class="qgrid" id="qgrid"></div>
+  <h2 class="sech">Do the accounts tie?</h2>
+  <p class="muted" id="tieSub"></p>
+  <div class="tbox scroll" tabindex="0" role="region" aria-label="Accounting checks by year"><table class="tbl tie" id="tie"></table></div>
+  <p class="tien" id="tieNote" aria-live="polite">Choose a mark to see the sum behind it.</p>
 </section>
 
-<section class="view" id="v-market" aria-label="Market">
-  <div class="h2row"><div><h2>What the market pays</h2><p id="mkAsOf"></p></div></div>
+<section class="view" id="v-decisions" aria-label="Decisions">
+  <header class="vh"><h1 id="dhead"></h1><p class="lead" id="dsum"></p></header>
+  <div class="items" id="items"></div>
+  <details class="more" id="rulesPanel">
+    <summary>Edit the rules<svg class="plus" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1V13M1 7H13"/></svg></summary>
+    <div class="row"><button class="btn s" type="button" id="rulesApply">Apply</button><button class="btn alt s" type="button" id="rulesReset">Reset</button><span class="small muted" id="rulesNote"></span></div>
+    <div class="rules" id="rules"></div>
+    <details class="json"><summary>Rules as JSON<svg class="plus" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1V13M1 7H13"/></svg></summary>
+      <textarea id="rulesJson" spellcheck="false" aria-label="Rules as JSON"></textarea>
+      <div class="row"><button class="btn alt s" type="button" id="rulesCopy">Copy</button><button class="btn alt s" type="button" id="rulesLoad">Load pasted rules</button><span id="rulesMsg" class="small muted"></span></div>
+    </details>
+  </details>
+</section>
+
+<section class="view" id="v-market" aria-label="Market inputs">
+  <header class="vh"><h1>What the market pays</h1><p class="lead" id="mkAsOf"></p></header>
   <div id="entityWarn"></div>
-  <div class="bento">
-    <div class="mtop">
-      <div class="card sun pcard">
-        <h3><label for="mkPrice">Share price</label></h3>
-        <div class="pin"><span aria-hidden="true">₹</span><input id="mkPrice" type="number" inputmode="decimal" step="any" min="0" placeholder="0"></div>
-        <div class="prow">
-          <div class="fld"><label for="mkDate">Price date</label><div class="in"><input id="mkDate" type="text" maxlength="40" placeholder="19 Dec 2026"></div></div>
-          <div class="fld"><label for="mkLow">52-week low</label><div class="in"><input id="mkLow" type="number" inputmode="decimal" step="any" min="0"><span class="u">₹</span></div></div>
-          <div class="fld"><label for="mkHigh">52-week high</label><div class="in"><input id="mkHigh" type="number" inputmode="decimal" step="any" min="0"><span class="u">₹</span></div></div>
-        </div>
-        <div class="fld"><label for="mkEntity">Company type</label><div class="in"><select id="mkEntity"><option value="corporate">Operating company</option><option value="bank">Bank or lender</option><option value="insurer">Insurer</option><option value="holding">Holding company</option></select></div></div>
+  <div class="mtop">
+    <div class="card pcard">
+      <h3><label for="mkPrice">Share price today</label></h3>
+      <div class="pin"><span aria-hidden="true">₹</span><input id="mkPrice" type="number" inputmode="decimal" step="any" min="0" placeholder="0"></div>
+      <div class="prow">
+        <div class="fld"><label for="mkDate">Price date</label><div class="in"><input id="mkDate" type="text" maxlength="40" placeholder="19 Dec 2026"></div></div>
+        <div class="fld"><label for="mkLow">52-week low</label><div class="in"><input id="mkLow" type="number" inputmode="decimal" step="any" min="0"><span class="u">₹</span></div></div>
+        <div class="fld"><label for="mkHigh">52-week high</label><div class="in"><input id="mkHigh" type="number" inputmode="decimal" step="any" min="0"><span class="u">₹</span></div></div>
       </div>
-      <div class="mtiles" id="mkTiles"></div>
+      <div class="fld"><label for="mkEntity">Company type</label><div class="in"><select id="mkEntity"><option value="corporate">Operating company</option><option value="bank">Bank or lender</option><option value="insurer">Insurer</option><option value="holding">Holding company</option></select></div></div>
     </div>
-    <div class="grid2">
-      <div class="card"><h3>Cost of capital</h3><div id="mkInputs" style="padding-top:8px"></div><div class="wacc" id="mkWacc"></div><div class="mfoot"><button class="btn s" type="button" id="mkReset">Reset to reference</button></div></div>
-      <div class="stack">
-        <div class="card sky"><h3>What the price implies</h3><div id="mkImplied"></div></div>
-        <div class="card"><h3>Peers</h3><div class="scroll" style="padding-top:8px"><table class="tbl peers" id="mkPeers"></table></div><div class="mfoot"><button class="btn s" type="button" id="peerAdd">Add a peer</button></div><div id="mkPeerStats"></div></div>
-      </div>
+    <div class="mtiles" id="mkTiles"></div>
+  </div>
+  <div class="g2 eq">
+    <div class="card"><h3>Cost of capital</h3><div id="mkInputs"></div><div class="wacc" id="mkWacc"></div><button class="btn alt s" type="button" id="mkReset">Reset to reference</button></div>
+    <div class="stack">
+      <div class="card"><h3>What the price implies</h3><div id="mkImplied"></div></div>
+      <div class="card"><h3>Peers</h3><div class="scroll"><table class="tbl peers" id="mkPeers"></table></div><button class="btn alt s" type="button" id="peerAdd">Add a peer</button><div id="mkPeerStats"></div></div>
     </div>
   </div>
 </section>
 
 <section class="view" id="v-valuation" aria-label="Valuation">
-  <div class="h2row"><div><h2>What is it worth?</h2><p>Pick a case, then change any blue figure.</p></div><button class="btn s" type="button" id="valReset">Reset assumptions</button></div>
+  <header class="vh two"><div><h1>What is it worth?</h1><p class="lead">Pick a case, then change any blue figure. Everything on this page and in the files follows.</p></div><button class="btn alt s" type="button" id="valReset">Reset assumptions</button></header>
   <div id="valWarn"></div>
   <div class="bento">
     <div class="dcf">
       <div class="vhero" id="valHero"></div>
       <div class="vgrid">
-        <div><h3>Assumptions</h3><table class="tbl atab" id="valAssume"></table><details class="how"><summary>How these defaults were set<svg class="plus" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1V13M1 7H13"/></svg></summary><dl id="valHow"></dl><p class="small muted">The notes describe the starting values. Figures you change are yours.</p></details></div>
-        <div><div class="chart" id="chFcf"></div></div>
+        <div><h2 class="cap">1. Set the assumptions</h2><table class="tbl atab" id="valAssume"></table><details class="how"><summary>How these defaults were set<svg class="plus" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1V13M1 7H13"/></svg></summary><dl id="valHow"></dl><p class="small muted">The notes describe the starting values. Figures you change are yours.</p></details></div>
+        <div><h2 class="cap">2. See the cash</h2><div class="chart" id="chFcf"></div></div>
       </div>
+      <div class="eqw"><h2 class="cap">3. From the business to one share</h2><ul class="dq" id="valEq"></ul><p id="valKv"></p></div>
     </div>
-    <div class="card"><ul class="dq" id="valEq"></ul><p id="valKv"></p></div>
-    <div class="table pad"><h3 id="valWorkHead">Year by year</h3><div class="scroll"><table class="tbl work" id="valWork"></table></div></div>
-    <div class="card"><h3>Valuation range, ₹ per share</h3><div class="ffleg"><span><i style="background:var(--s1)"></i>DCF, worst to best</span><span><i style="background:var(--s2)"></i>Base case, WACC ±1 pp, growth ±0.5 pp</span><span id="lgPeers"><i style="background:var(--s3)"></i>Peers</span><span><i style="border-radius:50%;background:var(--sun);box-shadow:0 0 0 2px var(--ink)"></i>Weighted</span></div><div id="ffChart"></div></div>
+    <div><h2 class="sech">Test it</h2><p class="muted">What moves the base case most, if each assumption is a little wrong. The widest bar deserves the most thought.</p><div class="torn" id="torn"></div></div>
     <div class="two">
       <div class="card"><h3>What if the rates are wrong?</h3><div class="scroll"><table class="tbl heat" id="sensWG"></table></div></div>
       <div class="card"><h3>What if growth or margin is?</h3><div class="scroll"><table class="tbl heat" id="sensGM"></table></div></div>
     </div>
+    <div class="card"><h3>Valuation range, ₹ per share</h3><div class="ffleg"><span><i style="background:var(--s1)"></i>DCF, worst to best</span><span><i style="background:var(--s2)"></i>Base case, WACC ±1 pp, growth ±0.5 pp</span><span id="lgPeers"><i style="background:var(--s3)"></i>Peers</span><span><i style="border-radius:50%;background:var(--sun);box-shadow:0 0 0 2px var(--ink)"></i>Weighted</span></div><div id="ffChart"></div></div>
+    <div><h2 class="sech" id="valWorkHead">Year by year</h2><div class="tbox scroll" tabindex="0" role="region" aria-label="The model year by year"><table class="tbl work" id="valWork"></table></div></div>
     <p class="muted small fine">Ten-year DCF on cash flows after lease payments. Tables: base case, ₹ a share. A model on stated assumptions, not a recommendation.</p>
   </div>
 </section>
 
-<section class="view" id="v-decisions" aria-label="Decisions">
-  <div class="h2row"><div><h2 id="dhead"></h2><p id="dsum"></p></div></div>
-  <div class="items" id="items"></div>
-  <details class="more" id="rulesPanel">
-    <summary>Edit the rules<svg class="plus" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1V13M1 7H13"/></svg></summary>
-    <div class="row"><button class="btn primary s" type="button" id="rulesApply">Apply</button><button class="btn s" type="button" id="rulesReset">Reset</button><span class="small muted" id="rulesNote"></span></div>
-    <div class="rules" id="rules"></div>
-    <details style="padding-top:22px"><summary style="display:flex;align-items:center;gap:14px;min-height:44px;font-weight:600">Rules as JSON<svg class="plus" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1V13M1 7H13"/></svg></summary>
-      <textarea id="rulesJson" spellcheck="false" aria-label="Rules as JSON"></textarea>
-      <div class="row" style="padding-top:12px"><button class="btn s" type="button" id="rulesCopy">Copy</button><button class="btn s" type="button" id="rulesLoad">Load pasted rules</button><span id="rulesMsg" class="small muted"></span></div>
-    </details>
-  </details>
-</section>
-
-<section class="view" id="v-export" aria-label="Download">
-  <div class="h2row"><div><h2>Take it with you</h2><p id="gateText"></p></div><button class="btn primary" type="button" data-x="zip">Download all three</button></div>
-  <div class="gate" id="gate"></div>
+<section class="view" id="v-export" aria-label="Report">
+  <header class="vh"><h1>Build the research pack</h1><p class="lead" id="gateText"></p></header>
+  <div id="gate"></div>
+  <div class="rb">
+    <div><h2 class="cap">Before you send it</h2><ul class="ready" id="ready"></ul></div>
+    <div><h2 class="cap">What the report will say</h2><ul class="says" id="says"></ul></div>
+  </div>
+  <h2 class="cap">The files</h2>
   <div class="xgrid" id="xgrid"></div>
-  <p class="msg" id="xmsg" aria-live="polite"></p>
+  <div class="xbar"><p class="msg" id="xmsg" aria-live="polite">All three come in one zip file.</p><button class="btn" type="button" data-x="zip" id="xAll">Download all three</button></div>
 </section>
 
+    </div>
+  </div>
 </div>
 </main>
-
-<footer class="foot" id="foot" hidden>
-  <div class="wrap"><p>I built this tool.<br>See the rest of my work.</p><a class="btn" href="../index.html">Back to my website</a></div>
-</footer>
-
-<aside class="drawer" id="drawer" hidden aria-label="Figure source">
+<footer class="end on-blue" id="contact"><div class="in"><div><h2 class="h2">Hiring for investment banking, M&amp;A or capital markets?</h2><div class="bs"><a class="btn" href="mailto:mihirchudasama.imba22@gmail.com">Email me</a><a class="btn alt" href="https://linkedin.com/in/chudasama-mihir" target="_blank" rel="noopener">LinkedIn</a></div><p>mihirchudasama.imba22@gmail.com<br>Ahmedabad, Gujarat, India</p></div><nav aria-label="All pages"><ul><li><a href="../fund.html">Fund</a></li><li><a href="../research-desk/index.html">Research Desk</a></li><li><a href="../dcf.html">DCF</a></li><li><a href="../work.html">Work</a></li><li><a href="../research.html">Research</a></li><li><a href="../about.html">About</a></li></ul></nav></div></footer>
+<aside class="drawer" id="drawer" hidden role="dialog" aria-label="Where this figure came from">
   <header><div><p id="dwKicker"></p><h2 id="dwTitle"></h2></div><button class="x-close" type="button" id="dwClose" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
   <div class="body" id="dwBody"></div>
 </aside>
 <div class="toast" id="toast" role="status"></div>
-
+<script>
+{
+  const mb = document.querySelector('.mb'), menu = document.getElementById('menu');
+  const open = (on) => { mb.setAttribute('aria-expanded', on); mb.textContent = on ? 'Close' : 'Menu'; menu.dataset.open = on; };
+  if (mb) {
+    mb.addEventListener('click', () => open(mb.getAttribute('aria-expanded') !== 'true'));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mb.getAttribute('aria-expanded') === 'true') { open(false); mb.focus(); } });
+    menu.addEventListener('click', () => open(false));
+  }
+}
+</script>
 <script src="rules.js"></script>
 <script src="engine.js"></script>
 <script src="exports.js"></script>

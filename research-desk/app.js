@@ -33,14 +33,16 @@
   };
   const PLUS = '<svg class="plus" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1V13M1 7H13"/></svg>';
   const ic = (k, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[k]}"/></svg>`;
-  const VIEWS = [["overview", "Overview"], ["statements", "Statements"], ["quality", "Quality"], ["market", "Market"], ["valuation", "Valuation"], ["decisions", "Decisions"], ["export", "Download"]];
+  const VIEWS = [["overview", "Overview"], ["statements", "Statements"], ["quality", "Checks"], ["decisions", "Decisions"], ["market", "Market"], ["valuation", "Valuation"], ["export", "Research pack"]];
+  const GROUPS = [["Review", ["overview", "statements", "quality", "decisions"]], ["Model", ["market", "valuation"]], ["Output", ["export"]]];
   const VIEW_IDS = VIEWS.map(([v]) => v);
 
   // ------------------------------------------------------------ state
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const defaultRules = () => clone({ policy: ER.RULES.POLICY, quality: ER.RULES.QUALITY });
   const state = { result: null, company: "", files: [], pages: 0, demo: false, docs: [], view: "overview", basis: null, scen: "base",
-    val: null, valBase: null, valEdited: false, rules: loadRules(), abort: null, screen: "landing", zoom: 1.5 };
+    val: null, valBase: null, valEdited: false, rules: loadRules(), abort: null, screen: "landing", zoom: 1.5,
+    queue: [], id: null, stSec: "all", stMode: "v", stFind: "", kept: {} };
 
   function mergeKnown(base, src) {
     if (!src || typeof src !== "object") return base;
@@ -97,14 +99,11 @@
     state.screen = s;
     $("landing").hidden = s !== "landing";
     $("busy").hidden = s !== "busy";
-    for (const id of ["app", "co", "tabbar", "foot"]) $(id).hidden = s !== "app";
-    $("hero").hidden = s === "app";
-    document.querySelector(".top").classList.toggle("app", s === "app");
-    $("newBtn").hidden = s !== "app";
-    $("backBtn").hidden = !(s === "landing" && state.result);
+    $("desk").hidden = s !== "app";
+    document.body.classList.toggle("app", s === "app");
+    if (s === "landing") { renderLib(); renderQueue(); }
     if (s === "app") renderView();
   }
-
   // ------------------------------------------------------------ analysis
   function analyse(obs, issues) { return ER.analyse(obs, issues, { policy: state.rules.policy, quality: state.rules.quality }); }
 
@@ -121,6 +120,10 @@
     if (state.val) { loadMarket(state.val); ER.setSpreads(state.val); }
     state.scen = "base";
     state.valEdited = false;
+    const kept = state.val && state.kept[state.id]; // figures you changed stay when you move between companies
+    if (kept && Object.keys(kept).join() === Object.keys(state.val.scen).join()) { state.val.scen = clone(kept); ER.setSpreads(state.val); state.valEdited = true; }
+    Object.assign(state, { stSec: "all", stFind: "", stMode: "v" });
+    $("stFind").value = "";
     try { if (state.demo) sessionStorage.setItem("erd.sample", "1"); else sessionStorage.removeItem("erd.sample"); } catch (e) { /* storage unavailable */ }
     rendered.clear();
     if (!VIEW_IDS.includes(location.hash.slice(1))) history.replaceState(null, "", "#overview");
@@ -130,16 +133,13 @@
   }
 
   async function loadSample(direct) {
-    const btn = $("sample");
-    btn.disabled = true;
-    if (direct === true) { setScreen("busy"); $("found").innerHTML = ""; $("scanLine").textContent = "Blue Dart Express"; $("busyTitle").textContent = "Opening the sample"; setProgress(0, "Five years of Blue Dart Express reports"); }
+    if (direct === true) { setScreen("busy"); startReading([], "Opening the sample"); $("scanLine").textContent = SAMPLE.name; setProgress(0, "Five years of Blue Dart Express reports"); }
     try {
       const inl = $("demoData"); // the one-file build carries the sample inside the page
       const d = inl ? JSON.parse(inl.textContent) : (await loadLocal("demo-bluedart.js"), window.ERD_SAMPLE);
       const obs = d.rows.map((r) => Object.fromEntries(d.cols.map((c, i) => [c, r[i]])));
-      adopt(analyse(obs, d.issues), { company: d.company, files: d.files, pages: d.pages, demo: true, docs: [] });
+      adopt(analyse(obs, d.issues), { company: d.company, files: d.files, pages: d.pages, demo: true, docs: [], id: "sample", obsIn: null });
     } catch (e) { if (direct === true) setScreen("landing"); toast("The sample could not be loaded here."); }
-    finally { btn.disabled = false; }
   }
 
   let pdfjsReady = null;
@@ -221,9 +221,7 @@
     if (!files.length) { toast("Please choose PDF files."); return; }
     const back = state.screen;
     setScreen("busy");
-    $("found").innerHTML = "";
-    $("scanLine").textContent = "Looking for the statements";
-    $("busyTitle").textContent = files.length > 1 ? `Reading ${files.length} reports` : "Reading the report";
+    startReading(files, files.length > 1 ? `Reading ${files.length} reports` : "Reading the report");
     setProgress(0, "Loading the PDF reader…");
     const ctrl = new AbortController();
     state.abort = ctrl;
@@ -233,10 +231,14 @@
       let totalPages = 0;
       for (const [idx, f] of files.entries()) {
         const buf = new Uint8Array(await f.arrayBuffer());
+        stage(1);
+        fileRow(idx, "now", "Reading");
         const r = await ER.readPdf(lib, buf, {
           signal: ctrl.signal,
           onProgress: (p) => {
-            setProgress((idx + p.done / p.total) / files.length, `Page ${nIN0.format(p.done)} of ${nIN0.format(p.total)}${files.length > 1 ? ` · ${f.name}` : ""}`);
+            setProgress((idx + p.done / p.total) / files.length, `Page ${nIN0.format(p.done)} of ${nIN0.format(p.total)}${files.length > 1 ? ` in ${f.name}` : ""}`);
+            stage(1, `${nIN0.format(totalPages + p.done)} read`);
+            fileRow(idx, "now", `Page ${nIN0.format(p.done)} of ${nIN0.format(p.total)}`);
             if (p.last) addFound(p.last);
           },
         });
@@ -252,7 +254,8 @@
           setProgress(idx / files.length, `Preparing to read ${r.scannedPages.length} scanned page${r.scannedPages.length > 1 ? "s" : ""}…`);
           try {
             const o = await ocrPages(r.doc, r.scannedPages, ctrl.signal, (done, total, found) => {
-              setProgress((idx + done / total) / files.length, `Scanned page ${nIN0.format(done)} of ${nIN0.format(total)}${files.length > 1 ? ` · ${f.name}` : ""}`);
+              setProgress((idx + done / total) / files.length, `Scanned page ${nIN0.format(done)} of ${nIN0.format(total)}${files.length > 1 ? ` in ${f.name}` : ""}`);
+              fileRow(idx, "now", `Scan ${nIN0.format(done)} of ${nIN0.format(total)}`);
               if (found) addFound(found);
             });
             r.pages.push(...o.pages);
@@ -270,6 +273,9 @@
         const { obs, issues } = ER.extractPages(r.pages, { name: f.name, idx, audited: r.audited }, {});
         perFile.push({ name: f.name, ent, obs, issues: issues.map((i) => ({ ...i, text: `${f.name}: ${i.text}` })), pages: r.numPages, scanned: r.scannedPages.length,
           stmtPages: r.pages.filter((p) => p.stmt || ER.classifyPage(p.texts)).length, n: obs.filter((o) => o.metric).length, ocrErr });
+        const pf = perFile[perFile.length - 1], all = perFile.reduce((a, x) => a + x.n, 0);
+        stage(3, `${nIN0.format(all)} linked to a page`);
+        fileRow(idx, pf.n ? "ok" : "no", pf.n ? "Done" : "Nothing found", `${nIN0.format(pf.pages)} page${pf.pages > 1 ? "s" : ""}, ${pf.stmtPages} with statements, ${nIN0.format(pf.n)} figures`);
       }
       // one company per analysis: files that name a different company are set aside, not mixed in
       const groups = [];
@@ -290,13 +296,14 @@
       if (!obsAll.some((o) => o.metric)) {
         setScreen(back === "app" ? "app" : "landing");
         showDropNote(perFile.map((pf) => [pf.name, whyEmpty(pf)]));
-        toast("No figures found. See the note under the upload box.", 7000);
+        toast("No figures found. See the note beside your files.", 7000);
         return;
       }
       const entity = main ? main.ent : null;
       const notes = [...aside.map((x) => `${x.name} was set aside: it is for ${titleCase(x.ent)}, and one analysis covers one company.`),
         ...empty.map((pf) => `Nothing read from ${pf.name}: ${whyEmpty(pf)}`)];
       setProgress(1, "Checking the accounts…");
+      stage(4, "Adding up");
       await new Promise((r) => setTimeout(r, 30));
       const result = analyse(obsAll, issuesAll);
       // never open an empty dashboard: without revenue or total assets there is nothing to analyse
@@ -304,7 +311,7 @@
       if (!seen("revenue_from_operations") && !seen("total_assets")) {
         setScreen(back === "app" ? "app" : "landing");
         showDropNote(perFile.map((pf) => [pf.name, whyEmpty({ ...pf, n: 0 })]));
-        toast("The statements could not be read. See the note under the upload box.", 7000);
+        toast("The statements could not be read. See the note beside your files.", 7000);
         return;
       }
       const company = entity ? titleCase(entity) : files[0].name.replace(/\.pdf$/i, "");
@@ -312,12 +319,19 @@
       history.replaceState(null, "", "#overview");
       showDropNote(null);
       const used = files.filter((f) => !aside.some((x) => x.name === f.name));
-      adopt(result, { company, files: used.map((f) => f.name), pages: totalPages, demo: false, docs, notes });
+      state.queue = [];
+      const id = `c${Date.now().toString(36)}`;
+      adopt(result, { company, files: used.map((f) => f.name), pages: totalPages, demo: false, docs, id, obsIn: { obs: obsAll, issues: issuesAll } });
+      state.notes = notes; // adopt clears the notes of the company before
+      rerender("head"); renderHead();
+      keepCompany();
       const pend = result.items.filter((i) => i.status === "Pending").length;
       toast(pend ? `${pend} item(s) need your review` : `${nIN0.format(result.obs.length)} figures from ${nIN0.format(totalPages)} pages`);
     } catch (e) {
       setScreen(back === "app" ? "app" : "landing");
-      toast(e && e.message === "cancelled" ? "Cancelled" : `Could not read the PDFs: ${(e && e.message) || e}`, 7000);
+      const stopped = e && e.message === "cancelled", why = String((e && e.message) || e);
+      if (!stopped) showDropNote([[files.map((f) => f.name).join(", "), /password/i.test(why) ? "A file is locked with a password. Save an unlocked copy and try again." : /invalid pdf|missing pdf/i.test(why) ? "A file is damaged or is not really a PDF. Download it again and retry." : `The reader stopped: ${why}`]], "Could not read the files");
+      toast(stopped ? "Cancelled" : "Could not read the files. See the note beside them.", 7000);
     } finally { state.abort = null; }
   }
   /** Why a file gave no figures, in plain words. */
@@ -327,19 +341,41 @@
     if (!pf.stmtPages) return `${pf.pages} page${pf.pages > 1 ? "s" : ""} read; none is a balance sheet, profit and loss or cash flow statement. Upload the financial statements or the full annual report.`;
     return `${pf.stmtPages} statement page${pf.stmtPages > 1 ? "s" : ""} found, but no line could be matched to a figure. Send this file to the developer so its layout can be added.`;
   }
-  function showDropNote(rows) {
+  function showDropNote(rows, title = "No figures found") {
     const el = $("dropNote");
     if (!el) return;
     el.hidden = !rows;
-    el.innerHTML = rows ? `<b>${ic("alert")}No figures found</b><ul>${rows.map(([n, w]) => `<li><span>${esc(n)}</span>${esc(w)}</li>`).join("")}</ul>` : "";
+    el.innerHTML = rows ? `<b>${ic("alert")}${title}</b><ul>${rows.map(([n, w]) => `<li><span>${esc(n)}</span>${esc(w)}</li>`).join("")}</ul>` : "";
   }
   function setProgress(f, text) {
     const p = Math.round(f * 100);
     $("pct").textContent = `${p}%`;
     $("barFill").style.width = `${p}%`;
+    $("barBox").setAttribute("aria-valuenow", p);
     $("busy").style.setProperty("--p", Math.min(1, f).toFixed(3)); // the marker moves down the page
     $("progText").textContent = text;
   }
+  const STAGES = ["Open the files", "Read every page", "Find the statements", "Take the figures", "Check the sums and value it"];
+  let stageAt = 0, stageText = [], foundN = 0;
+  function startReading(files, title) {
+    $("busyTitle").textContent = title;
+    $("found").innerHTML = "";
+    $("foundH").hidden = true;
+    $("scanLine").textContent = "Looking for the statements";
+    stageAt = 0; stageText = [files.length ? `${files.length} PDF${files.length > 1 ? "s" : ""}` : ""]; foundN = 0;
+    $("stages").hidden = !files.length;
+    $("cancel").hidden = !files.length;
+    $("ftab").innerHTML = files.map((f, i) => `<li id="fr${i}"><b title="${esc(f.name)}">${esc(f.name)}</b><span>Waiting</span><small>${esc(size(f.size))}</small></li>`).join("");
+    paintStages();
+  }
+  function stage(k, text) {
+    if (text) stageText[k] = text;
+    if (k > stageAt || (k === 1 && stageAt === 3)) { stageAt = k; $("liveBusy").textContent = STAGES[k]; }
+    paintStages();
+  }
+  function paintStages() { $("stages").innerHTML = STAGES.map((s, i) => `<li class="${i === stageAt || (i === 1 && stageAt === 2) ? "now" : i < stageAt && !(i === 2 && !foundN) ? "done" : ""}"><span>${esc(s)}</span><b>${esc(stageText[i] || "")}</b></li>`).join(""); }
+  function fileRow(i, cls, word, detail) { const li = $(`fr${i}`); if (!li) return; li.className = cls; li.querySelector("span").textContent = word; if (detail) li.querySelector("small").textContent = detail; }
+  const size = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
   function addFound(last) {
     const t = (last.title || "").toLowerCase();
     const basis = t.includes("consolidated") ? "Consolidated " : t.includes("standalone") ? "Standalone " : "";
@@ -349,8 +385,91 @@
     el.innerHTML = `<span>${esc(what)}</span><b>page ${esc(last.page)}</b>`;
     $("scanLine").textContent = `${what}, page ${last.page}`;
     const box = $("found");
+    foundN += 1;
+    $("foundH").hidden = false;
+    stage(2, `${foundN} page${foundN > 1 ? "s" : ""}`);
     box.prepend(el);
-    while (box.children.length > 12) box.lastChild.remove();
+    while (box.children.length > 7) box.lastChild.remove();
+  }
+
+  // ------------------------------------------------------------ companies kept in this browser
+  // The figures and the printed lines are kept, never the PDF files; storage can be refused, and then nothing is kept.
+  const SAMPLE = { name: "Blue Dart Express", note: "Sample: five annual reports, 1,898 pages" };
+  let dbReady = null;
+  function db() {
+    if (!dbReady) dbReady = new Promise((res) => {
+      try {
+        const q = indexedDB.open("erd", 1);
+        q.onupgradeneeded = () => q.result.createObjectStore("companies", { keyPath: "id" });
+        q.onsuccess = () => res(q.result);
+        q.onerror = q.onblocked = () => res(null);
+      } catch (e) { res(null); }
+    });
+    return dbReady;
+  }
+  async function store(mode, fn) {
+    const d = await db();
+    if (!d) return null;
+    return new Promise((res) => { try { const q = fn(d.transaction("companies", mode).objectStore("companies")); q.onsuccess = () => res(q.result ?? true); q.onerror = () => res(null); } catch (e) { res(null); } });
+  }
+  async function keepCompany() {
+    if (state.demo || !state.obsIn || !state.id) return;
+    const c = ctx(state.basis);
+    await store("readwrite", (s) => s.put({ id: state.id, company: state.company, files: state.files, pages: state.pages, notes: state.notes, years: `${c.y0} to ${c.y1}`, at: Date.now(), obs: state.obsIn.obs, issues: state.obsIn.issues }));
+    renderLib();
+  }
+  async function renderLib() {
+    const list = ((await store("readonly", (s) => s.getAll())) || []);
+    const rows = (Array.isArray(list) ? list : []).sort((a, b) => b.at - a.at).map((c) => ({ id: c.id, name: c.company, note: `${c.years}, ${c.files.length} file${c.files.length > 1 ? "s" : ""}, ${nIN0.format(c.pages)} pages` }));
+    const all = [{ id: "sample", ...SAMPLE }, ...rows];
+    if (state.result && !all.some((c) => c.id === state.id)) all.push({ id: state.id, name: state.company, note: "This run. Not kept after you close the page", now: true });
+    const li = (c, tag) => `<li><button class="op" type="button" data-open="${esc(c.id)}"${state.result && c.id === state.id ? ' aria-current="true"' : ""}><b>${esc(c.name)}</b>${tag ? `<span>${state.result && c.id === state.id ? "Go back to it" : "Open"}</span>` : ""}<small>${esc(c.note)}</small></button>${c.id === "sample" || c.now ? "" : `<button class="rm" type="button" data-rm="${esc(c.id)}" aria-label="Remove ${esc(c.name)} from this browser">${ic("x")}</button>`}</li>`;
+    $("lib").innerHTML = all.map((c) => li(c, true)).join("");
+    $("swList").innerHTML = all.map((c) => li(c, false)).join("");
+  }
+  async function openCompany(id) {
+    switcher(false);
+    if (state.result && id === state.id) { if (state.screen !== "app") { history.replaceState(null, "", `#${state.view}`); setScreen("app"); } return; }
+    if (id === "sample") { await loadSample(); return; }
+    const c = await store("readonly", (s) => s.get(id));
+    if (!c || !c.obs) { toast("That company is no longer kept here."); renderLib(); return; }
+    for (const d of state.docs) { try { d.pdf.destroy(); } catch (e) { /* ignore */ } }
+    adopt(analyse(c.obs, c.issues), { company: c.company, files: c.files, pages: c.pages, demo: false, docs: [], id: c.id, obsIn: { obs: c.obs, issues: c.issues } });
+    state.notes = c.notes || [];
+    rerender("head"); renderHead();
+  }
+  async function dropCompany(id) {
+    await store("readwrite", (s) => s.delete(id));
+    if (id === state.id) state.obsIn = null;
+    await renderLib();
+    toast("Removed from this browser");
+    const f = $(state.screen === "app" ? "swList" : "lib").querySelector(".op");
+    if (f) f.focus();
+  }
+  // on a phone the choice of accounts sits with the choice of company
+  const small = matchMedia("(max-width:560px)");
+  function placeBasis() { if (small.matches) $("swBasis").appendChild($("basisSeg")); else $("abar").querySelector(".wrap").insertBefore($("basisSeg"), $("live")); if (state.result) renderHead(); }
+  function switcher(on) { $("swPop").hidden = !on; $("swBtn").setAttribute("aria-expanded", on); if (on) renderLib(); }
+
+  // ---------------- the files waiting to be read
+  function addFiles(list) {
+    const pdf = [...list].filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+    if (!pdf.length) { toast("Please choose PDF files."); return; }
+    if (pdf.length < list.length) toast("Only the PDF files were added.");
+    for (const f of pdf) if (!state.queue.some((q) => q.name === f.name && q.size === f.size)) state.queue.push(f);
+    showDropNote(null);
+    if (state.screen !== "landing") { history.replaceState(null, "", location.pathname + location.search); setScreen("landing"); window.scrollTo(0, 0); }
+    renderQueue();
+    $("readBtn").focus();
+  }
+  function renderQueue() {
+    const q = state.queue, n = q.length;
+    $("queue").hidden = $("readBtn").hidden = !n;
+    document.querySelector(".ask").classList.toggle("has", n > 0);
+    $("askSub").textContent = n ? "Add more years of the same company, or start" : "PDF, one or several years of the same company";
+    $("pick").textContent = n ? "Add more" : "Choose files";
+    $("readBtn").textContent = n > 1 ? `Read ${n} reports` : "Read the report";
+    $("queue").innerHTML = q.map((f, i) => `<li><b title="${esc(f.name)}">${esc(f.name)}</b><small>${esc(size(f.size))}</small><button class="rm" type="button" data-qi="${i}" aria-label="Take out ${esc(f.name)}">${ic("x")}</button></li>`).join("");
   }
 
   // ------------------------------------------------------------ charts (SVG at container width)
@@ -410,8 +529,8 @@
         spec.series.forEach((ser, j) => {
           let d = "";
           ser.values.forEach((v, i) => { if (isNum(v)) d += `${d ? "L" : "M"}${padL + band * (i + 0.5)},${y(v)}`; });
-          s += `<path d="${d}" fill="none" style="stroke:${SER[j]}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
-          ser.values.forEach((v, i) => { if (isNum(v)) s += `<circle cx="${padL + band * (i + 0.5)}" cy="${y(v)}" r="4.5" style="fill:${SER[j]};stroke:var(--mist)" stroke-width="2"/>`; });
+          s += `<path d="${d}" fill="none" style="stroke:${SER[j]}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+          ser.values.forEach((v, i) => { if (isNum(v)) s += `<circle cx="${padL + band * (i + 0.5)}" cy="${y(v)}" r="4.5" style="fill:${SER[j]};stroke:#fff" stroke-width="2"/>`; });
           const li = ser.values.map(isNum).lastIndexOf(true);
           if (li >= 0) ends.push({ y: y(ser.values[li]), x: padL + band * (li + 0.5), t: spec.fmt(ser.values[li]), j });
         });
@@ -452,10 +571,11 @@
 
   /** One small bar a year, the latest in yellow, as on the website. */
   function spark(values, onBlue) {
+    values = values.slice(Math.max(0, values.findIndex(isNum)));
     const v = values.filter(isNum), n = values.length;
     if (v.length < 2) return "";
-    const lo = Math.min(0, ...v), hi = Math.max(0, ...v), W = 96, H = 48, gap = 4, w = Math.min(13, (W - gap * (n - 1)) / n), y = (x) => (1 - (x - lo) / (hi - lo || 1)) * H, x0 = W - n * (w + gap) + gap;
-    return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">${values.map((x, i) => (isNum(x) ? `<rect x="${(x0 + i * (w + gap)).toFixed(1)}" y="${Math.min(y(0), y(x)).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(2, Math.abs(y(x) - y(0))).toFixed(1)}" rx="3" fill="${i === n - 1 ? "#ffd35c" : onBlue ? "rgba(255,255,255,.36)" : "#a9c3fa"}"/>` : "")).join("")}</svg>`;
+    const lo = Math.min(0, ...v), hi = Math.max(0, ...v), W = 96, H = 48, gap = 4, w = Math.min(13, (W - gap * (n - 1)) / n), y = (x) => (1 - (x - lo) / (hi - lo || 1)) * H, x0 = 0;
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">${values.map((x, i) => (isNum(x) ? `<rect x="${(x0 + i * (w + gap)).toFixed(1)}" y="${Math.min(y(0), y(x)).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(2, Math.abs(y(x) - y(0))).toFixed(1)}" rx="2" fill="${i === n - 1 ? "#ffd35c" : onBlue ? "rgba(255,255,255,.36)" : "#a9c3fa"}"/>` : "")).join("")}</svg>`;
   }
 
   // ------------------------------------------------------------ result helpers
@@ -473,14 +593,27 @@
     const pk = em.reduce((a, b) => (b[1] > a[1] ? b : a), em[0]);
     const obs = ERX.observations(c);
     if (document.activeElement !== $("coName")) $("coName").textContent = state.company;
+    $("swName").textContent = state.company;
+    $("swMeta").textContent = small.matches && r.bases.length > 1 ? `${c.y0.replace("FY20", "FY")} to ${c.y1.replace("FY20", "FY")}, ${state.basis}` : `${c.y0} to ${c.y1}`;
+    renderLive();
     $("ovNote").innerHTML = (state.notes || []).map((n) => `<div class="warnbox">${ic("alert")}<span>${esc(n)}</span></div>`).join("");
     $("finding").textContent = `${ERX.growthPhrase(c)}. EBITDA margin ${pc(rv(c, "EBITDA margin", c.y1))}${pk && pk[0] !== c.y1 ? ` vs a ${pc(pk[1])} peak` : ""}.`;
     const q = ERX.quality(r), files = state.files.length, ocr = new Set(r.obs.filter((o) => o.ocr).map((o) => `${o.docIdx}:${o.page}`)).size;
-    $("meta").textContent = `${state.demo ? "The sample run" : "This run"}, ${c.y0} to ${c.y1}, in ₹ crore`;
-    $("runlist").innerHTML = [["", `Pages read, from ${files} file${files > 1 ? "s" : ""}`, nIN0.format(state.pages)], ["", "Statement pages found", nIN0.format(new Set(r.obs.map((o) => `${o.docIdx}:${o.page}`)).size)],
-      ["statements", "Figures taken, each with its page", nIN0.format(r.obs.length)], ["statements", "Accounting checks passed", `${q.passed} of ${q.checks}`], ...(ocr ? [["statements", "Scanned pages read by OCR", nIN0.format(ocr)]] : [])]
+    $("meta").textContent = `${state.demo ? "Sample company" : state.docs.length ? "Read on this device" : "Kept in this browser"}. Amounts in ₹ crore, ${state.basis} accounts.`;
+    $("runlist").innerHTML = [["", state.demo ? "Pages read, five annual reports" : `Pages read, from ${files} file${files > 1 ? "s" : ""}`, nIN0.format(state.pages)], ["", "Statement pages found", nIN0.format(new Set(r.obs.map((o) => `${o.docIdx}:${o.page}`)).size)],
+      ["statements", "Figures taken, each with its page", nIN0.format(r.obs.length)], ["quality", "Accounting checks passed", `${q.passed} of ${q.checks}`], ...(ocr ? [["statements", "Scanned pages read by OCR", nIN0.format(ocr)]] : [])]
       .map(([h, a, b]) => `<li>${h ? `<a href="#${h}">` : "<p>"}<span>${esc(a)}</span><strong>${esc(b)}</strong>${h ? "</a>" : "</p>"}</li>`).join("");
     $("basisSeg").innerHTML = r.bases.map((b) => `<button type="button" aria-pressed="${b === state.basis}" data-b="${esc(b)}">${esc(cap1(b))}</button>`).join("");
+  }
+
+  /** The figures that follow you: the bar at the top and the marks beside each step. */
+  function renderLive() {
+    const r = state.result, res = state.val ? ER.runValuation(state.val) : null, has = res && isNum(res.weighted), qs = count(r.quality), pend = r.items.filter((i) => i.status === "Pending").length;
+    const u = has && res.price ? res.weightedUpside : NaN;
+    $("live").innerHTML = [has ? [`₹${cr(res.low)} to ₹${cr(res.high)}`, "Worst to best"] : null, has ? [`₹${cr(res.weighted)}`, "Weighted"] : null, res && res.price ? [`₹${cr(res.price)}`, "Share price"] : null, isNum(u) ? [`${u >= 0 ? "+" : "−"}${pc(Math.abs(u), 0)}`, "Against price", u >= 0 ? "good" : "bad"] : null]
+      .filter(Boolean).map(([v, l, k]) => `<div><dt>${esc(l)}</dt><dd${k ? ` class="${k}"` : ""}>${esc(v)}</dd></div>`).join("");
+    const mark = { statements: nIN0.format(r.obs.length), quality: `${qs.pass || 0} of ${r.quality.length}`, decisions: pend ? [`${pend} for you`] : "All made", market: res && res.price ? `₹${cr(res.price)}` : ["Add price"], valuation: has ? `₹${cr(res.weighted)}` : "–" };
+    for (const a of document.querySelectorAll("#tabs a")) { const m = mark[a.dataset.v], s = a.querySelector("small"); if (!s) continue; s.textContent = Array.isArray(m) ? m[0] : m || ""; s.className = Array.isArray(m) ? "need" : ""; }
   }
 
   // ------------------------------------------------------------ views
@@ -489,11 +622,8 @@
     if (!state.result) return;
     const v = state.view;
     for (const id of VIEW_IDS) $(`v-${id}`).classList.toggle("on", id === v);
-    $("finding").hidden = v !== "overview";
-    $("ovNote").hidden = v !== "overview";
-    $("co").classList.toggle("slim", v !== "overview");
     document.querySelectorAll("#tabs a").forEach((a) => {
-      const on = a.dataset.v === v, box = a.parentNode;
+      const on = a.dataset.v === v, box = $("tabs");
       a.setAttribute("aria-current", on ? "page" : "false");
       if (on && box.scrollWidth > box.clientWidth) box.scrollLeft = a.offsetLeft - (box.clientWidth - a.offsetWidth) / 2;
     });
@@ -518,14 +648,14 @@
       { l: "Return on equity", v: rv(c, "ROE", y1), f: (x) => pc(x), d: delta(rv(c, "ROE", y1) - rv(c, "ROE", yp), true, `${(Math.abs(rv(c, "ROE", y1) - rv(c, "ROE", yp)) * 100).toFixed(1)} pp`), s: series(c, (y) => rv(c, "ROE", y)) },
       { l: "Net debt / EBITDA", v: rv(c, "Net debt incl. leases / EBITDA", y1), f: (x) => xx(x), d: delta(rv(c, "Net debt incl. leases / EBITDA", y1) - rv(c, "Net debt incl. leases / EBITDA", yp), false, `${Math.abs(rv(c, "Net debt incl. leases / EBITDA", y1) - rv(c, "Net debt incl. leases / EBITDA", yp)).toFixed(2)}x`, 0.005), s: series(c, (y) => rv(c, "Net debt incl. leases / EBITDA", y)) },
     ];
-    $("kpis").innerHTML = K.map((k, i) => `<div class="kpi"><div class="l">${esc(k.l)}</div><div class="v" id="kv${i}"></div>${k.d}${spark(k.s, i === 0)}</div>`).join("");
+    $("kpis").innerHTML = K.map((k, i) => `<div class="kpi"><div class="l">${esc(k.l)}</div><div class="v" id="kv${i}"></div>${k.d}${spark(k.s, false)}</div>`).join("");
     K.forEach((k, i) => countUp($(`kv${i}`), k.v, k.f));
 
-    chart($("chMain"), { title: "Revenue, and the EBITDA in it, ₹ crore", type: "bar", cats: Y, height: 330, fmt: fmtCr, labels: true, pick: ["revenue_from_operations", null],
+    chart($("chMain"), { title: "Revenue, and the EBITDA in it, ₹ crore", type: "bar", cats: Y, height: 340, fmt: fmtCr, labels: true, pick: ["revenue_from_operations", null],
       series: [{ name: "Revenue", values: Y.map((y) => gv(c, "revenue_from_operations", y)) }, { name: "EBITDA", values: Y.map((y) => gv(c, "d_ebitda", y)) }] });
     chart($("chMargins"), { title: "Margins", type: "line", cats: Y, fmt: fmtPct, series: ["EBITDA margin", "EBIT margin", "PAT margin"].map((nm) => ({ name: nm.replace(" margin", ""), values: Y.map((y) => rv(c, nm, y)) })) });
     chart($("chReturns"), { title: "Returns", type: "line", cats: Y, fmt: fmtPct, series: [["ROE", "ROE"], ["ROCE (pre-tax)", "ROCE"]].map(([k, nm]) => ({ name: nm, values: Y.map((y) => rv(c, k, y)) })) });
-    chart($("chCash"), { title: "Cash flow, ₹ crore", type: "bar", cats: Y, fmt: fmtCr, labels: true, pick: ["cash_from_operations", null],
+    chart($("chCash"), { title: "Cash flow, ₹ crore", type: "bar", cats: Y, fmt: fmtCr, labels: true, pick: ["cash_from_operations", null],
       series: [{ name: "From operations", values: Y.map((y) => gv(c, "cash_from_operations", y)) }, { name: "Free, after leases", values: Y.map((y) => gv(c, "d_fcf_post_lease", y)) }] });
 
     const obs = ERX.observations(c);
@@ -548,35 +678,46 @@
   }
   const count = (q) => q.reduce((a, x) => ((a[x.status] = (a[x.status] || 0) + 1), a), {});
 
+  const DER = [["Exceptional items treated as recurring", "d_exceptional_in_ebitda"], ["EBITDA", "d_ebitda"], ["EBIT", "d_ebit"], ["Total equity", "d_total_equity"],
+    ["Borrowings", "d_borrowings"], ["Lease liabilities", "d_lease_liabilities"], ["Cash + liquid investments", "d_cash_and_liquid_investments"], ["FCF after leases", "d_fcf_post_lease"]];
+  const TOTALS = new Set(["revenue_from_operations", "total_income", "total_expenses", "profit_before_tax", "profit_after_tax", "total_assets", "total_equity_and_liabilities", "cash_from_operations", "cash_from_investing", "cash_from_financing", "cash_closing"]);
+  const SECTIONS = [["all", "All"], ["Income statement", "Income"], ["Balance sheet", "Balance sheet"], ["Cash flow (outflows negative, as printed)", "Cash flow"], ["Calculated", "Calculated"], ["Ratios", "Ratios"]];
+  const PLAIN = new Set(["eps_basic_diluted", "shares_basic_nos"]); // not money totals, so they have no share of revenue
   function renderStatements() {
-    const r = state.result, c = ctx(state.basis), Y = c.years;
+    const r = state.result, c = ctx(state.basis), Y = c.years, mode = state.stMode, find = state.stFind.trim().toLowerCase();
     const restated = new Set(r.findings.filter((f) => f.rule === "restatement" && f.basis === state.basis).map((f) => `${f.detail.metric}|${f.fy}`));
-    let h = `<thead><tr><th>₹ crore</th>${Y.map((y) => `<th>${esc(y)}</th>`).join("")}</tr></thead><tbody>`;
-    const short = { "Cash flow (outflows negative, as printed)": "Cash flow" };
-    for (const [sec, list] of Object.entries(ERX.STATEMENT_ROWS)) {
-      h += `<tr class="sec"><td colspan="${Y.length + 1}">${esc(short[sec] || sec)}</td></tr>`;
-      for (const [label, key] of list) {
-        if (!c.P.rows[key]) continue;
-        h += `<tr><td>${esc(label.replace(" (₹, not scaled)", " (₹)"))}</td>${Y.map((y) => {
-          const v = c.P.rows[key][y];
-          if (!isNum(v)) return "<td>–</td>";
-          const re = restated.has(`${key}|${y}`);
-          return `<td><button class="cell${re ? " restated" : ""}" type="button" data-m="${esc(key)}" data-y="${esc(y)}">${esc(key === "eps_basic_diluted" ? v.toFixed(2) : cr2(v))}</button></td>`;
-        }).join("")}</tr>`;
-      }
-    }
-    const der = [["Exceptional items treated as recurring", "d_exceptional_in_ebitda"], ["EBITDA", "d_ebitda"], ["EBIT", "d_ebit"], ["Total equity", "d_total_equity"],
-      ["Borrowings", "d_borrowings"], ["Lease liabilities", "d_lease_liabilities"], ["Cash + liquid investments", "d_cash_and_liquid_investments"], ["FCF after leases", "d_fcf_post_lease"]];
-    h += `<tr class="sec"><td colspan="${Y.length + 1}">Calculated</td></tr>`;
-    for (const [label, key] of der) if (c.P.rows[key] && Object.keys(c.P.rows[key]).length) h += `<tr class="der"><td>${esc(label)}</td>${Y.map((y) => `<td>${esc(cr2(c.P.rows[key][y]))}</td>`).join("")}</tr>`;
-    h += `<tr class="sec"><td colspan="${Y.length + 1}">Ratios</td></tr>`;
-    for (const [name, kind] of ER.RATIO_DEFS) h += `<tr class="der"><td>${esc(name)}</td>${Y.map((y) => {
-      const v = rv(c, name, y);
+    $("stSeg").innerHTML = SECTIONS.map(([k, l]) => `<button type="button" data-s="${esc(k)}" aria-pressed="${k === state.stSec}">${esc(l)}</button>`).join("");
+    for (const b of $("stMode").children) b.setAttribute("aria-pressed", b.dataset.m === mode);
+    const signed = (v, f) => (isNum(v) ? `${v > 0 ? "+" : v < 0 ? "−" : ""}${f(Math.abs(v))}` : "–");
+    /** One figure in the chosen view: as printed, against the year before, or as a share of revenue or assets. */
+    const show = (sec, key, y) => {
+      const v = c.P.rows[key][y];
+      if (!isNum(v)) return "–";
+      if (mode === "g") { const i = Y.indexOf(y), p = i ? c.P.rows[key][Y[i - 1]] : NaN; return isNum(p) && p > 0 && v >= 0 ? signed(v / p - 1, (x) => pc(x)) : "–"; }
+      if (mode === "s") { const d = PLAIN.has(key) ? NaN : gv(c, sec === "Balance sheet" ? "total_assets" : "revenue_from_operations", y); return isNum(d) && d > 0 ? pc(v / d) : "–"; }
+      return key === "eps_basic_diluted" ? v.toFixed(2) : cr2(v);
+    };
+    let n = 0, h = `<thead><tr><th>${{ v: "₹ crore", g: "Change on the year before", s: "Share of revenue or total assets" }[mode]}</th>${Y.map((y) => `<th>${esc(y)}</th>`).join("")}</tr></thead><tbody>`;
+    const block = (id, title, rows) => { // rows: [label, html cells, class]
+      if (state.stSec !== "all" && state.stSec !== id) return;
+      const on = rows.filter(([l]) => !find || l.toLowerCase().includes(find));
+      if (!on.length) return;
+      n += on.length;
+      h += `<tr class="sec"><td colspan="${Y.length + 1}">${esc(title)}</td></tr>` + on.map(([l, cells, cls]) => `<tr${cls ? ` class="${cls}"` : ""}><td>${esc(l)}</td>${cells}</tr>`).join("");
+    };
+    for (const [sec, list] of Object.entries(ERX.STATEMENT_ROWS)) block(sec, sec.replace(/ \(.*/, ""), list.filter(([, key]) => c.P.rows[key]).map(([label, key]) => [label.replace(" (₹, not scaled)", " (₹)"), Y.map((y) => {
+      if (!isNum(c.P.rows[key][y])) return "<td>–</td>";
+      return `<td><button class="cell${restated.has(`${key}|${y}`) ? " restated" : ""}" type="button" data-m="${esc(key)}" data-y="${esc(y)}">${esc(show(sec, key, y))}</button></td>`;
+    }).join(""), TOTALS.has(key) ? "tot" : ""]));
+    block("Calculated", "Calculated", DER.filter(([, key]) => c.P.rows[key] && Object.keys(c.P.rows[key]).length).map(([label, key]) => [label, Y.map((y) => `<td>${esc(show("Calculated", key, y))}</td>`).join(""), "der"]));
+    block("Ratios", "Ratios", ER.RATIO_DEFS.map(([name, kind]) => [name, Y.map((y, i) => {
+      const v = rv(c, name, y), p = i ? rv(c, name, Y[i - 1]) : NaN, d = v - p;
+      if (mode === "g") return `<td>${esc(!isNum(d) ? "–" : kind === "pct" ? signed(d, (x) => `${(x * 100).toFixed(1)} pp`) : kind === "x" ? signed(d, (x) => xx(x)) : kind === "days" ? signed(d, (x) => `${x.toFixed(0)} days`) : "–")}</td>`;
       return `<td>${esc(kind === "pct" ? pc(v) : kind === "x" ? xx(v) : kind === "days" ? (isNum(v) ? v.toFixed(0) : "–") : crc(v))}</td>`;
-    }).join("")}</tr>`;
+    }).join(""), "der"]));
     $("stTable").innerHTML = h + "</tbody>";
+    $("stNote").textContent = !n ? "No line has that name. Try a shorter word." : [find ? `${n} line${n > 1 ? "s" : ""} found.` : "", restated.size ? "A figure underlined in coral was restated in a later report." : ""].filter(Boolean).join(" ");
   }
-
   function renderQuality() {
     const r = state.result, qs = count(r.quality), total = r.quality.length;
     const split = (v) => { const m = /^(.*?)\s(\(.+\)|since .+)$/.exec(v); return m ? [m[1], m[2].replace(/^\(|\)$/g, "")] : [v, ""]; };
@@ -589,6 +730,23 @@
         const [big, small] = split(String(q.value).replace(/^-/, "−"));
         return `<details class="ro"><summary><span>${esc(q.title)}</span><strong>${esc(big)}${small ? `<small>${esc(small)}</small>` : ""}</strong>${PLUS}</summary><div class="body"><p>${esc(q.detail)}</p><p>${esc(q.why)}</p></div></details>`;
       }).join("")}</div>`).join("");
+    renderTies();
+  }
+
+  const TIES = [["balance_sheet", "Assets equal equity and liabilities"], ["income_statement", "Profit adds up, line by line"], ["cash_flow", "Cash flow reaches the closing cash"], ["cross_statement", "The three statements agree"], ["completeness", "Every needed line was found"], ["lines_vs_total", "Lines add to their total"], ["restatement", "Later reports print the same figure"]];
+  function renderTies() {
+    const r = state.result, c = ctx(state.basis), q = ERX.quality(r), F = r.findings.filter((f) => f.basis === state.basis && f.fy);
+    $("tieSub").textContent = `${q.passed} of ${q.checks} sums agree across ${r.bases.length > 1 ? "both sets of accounts" : "the accounts"}. Shown here: ${state.basis}.`;
+    const known = new Set(TIES.map(([k]) => k)), rows = [...TIES, ...[...new Set(F.map((f) => f.rule))].filter((k) => !known.has(k)).map((k) => [k, cap1(k.replace(/_/g, " "))])].filter(([k]) => F.some((f) => f.rule === k));
+    $("tie").innerHTML = `<thead><tr><th>Check</th>${c.years.map((y) => `<th>${esc(y)}</th>`).join("")}</tr></thead><tbody>${rows.map(([k, l]) => `<tr><th scope="row">${esc(l)}</th>${c.years.map((y) => {
+      const m = F.filter((f) => f.rule === k && f.fy === y), bad = m.some((f) => f.severity !== "info");
+      return `<td>${m.length ? `<button type="button" class="tk${bad ? " bad" : ""}" data-r="${esc(k)}" data-y="${esc(y)}" aria-pressed="false" aria-label="${esc(`${l}, ${y}: ${bad ? "look at this" : "agrees"}`)}">${ic(bad ? "alert" : "check")}<span>${m.length > 1 ? m.length : ""}</span></button>` : '<span class="muted">–</span>'}</td>`; }).join("")}</tr>`).join("")}</tbody>`;
+    $("tieNote").textContent = "Choose a mark to see the sum behind it.";
+  }
+  function showTie(b) {
+    for (const x of $("tie").querySelectorAll(".tk")) x.setAttribute("aria-pressed", x === b);
+    const m = state.result.findings.filter((f) => f.basis === state.basis && f.rule === b.dataset.r && f.fy === b.dataset.y);
+    $("tieNote").innerHTML = `<b>${esc(b.dataset.y)}</b> ${m.map((f) => esc(f.message.replace(": computed ", ". Worked out ").replace(" vs reported ", ", printed ").replace(/-(\d)/g, "−$1")) + ".").join(" ")}`;
   }
 
   // ---------------- market
@@ -665,7 +823,7 @@
       : `<p class="muted small" style="padding-top:12px">Add peers' P/E or EV/EBITDA to see them on the valuation range. Three or more give a fairer middle range.</p>`;
     $("entityWarn").innerHTML = res.entityWarning ? `<div class="warnbox">${ic("alert")}<span>${esc(res.entityWarning)}</span></div>` : "";
   }
-  function marketChanged() { ER.setSpreads(state.val); saveMarket(); renderMarketDyn(); rendered.delete("valuation"); rendered.delete("overview"); }
+  function marketChanged() { ER.setSpreads(state.val); saveMarket(); renderMarketDyn(); renderLive(); for (const v of ["valuation", "overview", "export"]) rendered.delete(v); }
 
   // ---------------- valuation
   const AROWS = [["prob", "Probability", 5], ["g1", "Growth, years 1–5", 0.5], ["gT", "Terminal growth", 0.25], ["mT", "Cash EBITDA margin, year 5", 0.5],
@@ -697,7 +855,7 @@
       const H = top + rows.length * rowH + 30;
       const col = { dcf: "var(--s1)", sens: "var(--s2)", pe: "var(--s3)", ev: "#6594f4", "52w": "#93a0b8" };
       let g = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Valuation range in rupees per share">`, names = "";
-      if (narrow) rows.forEach((x, i) => { const cy = top + i * rowH + rowH / 2 + 14; g += `<rect x="${x0}" y="${cy - 13}" width="${W - x0 - padR}" height="26" rx="9" style="fill:#fff"/>`; });
+      if (narrow) rows.forEach((x, i) => { const cy = top + i * rowH + rowH / 2 + 14; g += `<rect x="${x0}" y="${cy - 13}" width="${W - x0 - padR}" height="26" rx="9" style="fill:var(--mist)"/>`; });
       for (const t of ticks) g += narrow ? `<text x="${sx(t)}" y="${H - 8}" text-anchor="${t === lo ? "start" : t === hi ? "end" : "middle"}" font-size="14" style="fill:var(--mute)">₹${esc(cr(t))}</text>` : `<line x1="${sx(t)}" x2="${sx(t)}" y1="${top - 6}" y2="${H - 26}" style="stroke:var(--grid)"/><text x="${sx(t)}" y="${H - 8}" text-anchor="middle" font-size="14" style="fill:var(--mute)">₹${esc(cr(t))}</text>`;
       rows.forEach((x, i) => {
         const cy = top + i * rowH + rowH / 2 + (narrow ? 14 : 0), rng = isNum(x.lo) && isNum(x.hi) ? `₹${esc(cr(x.lo))} to ₹${esc(cr(x.hi))}` : "";
@@ -746,8 +904,27 @@
     const how = ERX.howSet({ s, f, mk: s.market, res, keys: Object.keys(s.scen) });
     $("valHow").innerHTML = AROWS.map(([p, label]) => `<dt>${esc(label)}</dt><dd>${esc(how[p])}</dd>`).join("");
   }
+  /** Move one assumption at a time in the base case, and see how far the value of a share goes. Same engine, nothing kept. */
+  const MOVES = [["mT", 0.01, "Cash margin, year 5", "1 pp"], ["g1", 0.02, "Growth, years 1 to 5", "2 pp"], ["waccShift", 0.01, "Discount rate", "1 pp"], ["gT", 0.005, "Terminal growth", "0.5 pp"], ["s2c", 0.5, "New sales per ₹1 of capital", "₹0.50"], ["dep", 0.005, "Depreciation, % of revenue", "0.5 pp"], ["nwc", 0.01, "Working capital, % of change", "1 pp"], ["ronicSpread", 0.01, "Return on new capital", "1 pp"]];
+  function tornado(s, base) {
+    const at = (k, d) => {
+      const x = clone(s), b = x.scen.base;
+      b[k] += d;
+      if (k === "ronicSpread") b.spreadSet = true; else ER.setSpreads(x);
+      const o = ER.runValuation(x).scen.base;
+      return o.ok ? o.perShare : NaN;
+    };
+    const rows = MOVES.map(([k, d, l, u]) => { const a = at(k, -d), z = at(k, d); return { l, u, lo: Math.min(a, z), hi: Math.max(a, z), down: a > z }; }).filter((r) => isNum(r.lo) && isNum(r.hi)).sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo));
+    const still = rows.filter((r) => r.hi - r.lo < 2);
+    for (const r of still) rows.splice(rows.indexOf(r), 1);
+    if (!rows.length) { $("torn").innerHTML = '<p class="muted">The base case cannot be tested with these figures.</p>'; return; }
+    const lo = Math.min(...rows.map((r) => r.lo), base), hi = Math.max(...rows.map((r) => r.hi), base), tight = $("torn").clientWidth < 520, P = (v) => (tight ? 19 : 13) + ((v - lo) / (hi - lo || 1)) * (tight ? 60 : 74);
+    $("torn").innerHTML = rows.map((r) => `<div class="tr"><div>${esc(r.l)}<small>${esc(r.u)} lower or higher</small></div><div class="tb" style="--m:${P(base).toFixed(2)}%"><i class="lo" style="left:${P(r.lo).toFixed(2)}%;width:${Math.max(0, P(base) - P(r.lo)).toFixed(2)}%"></i><i class="hi" style="left:${P(base).toFixed(2)}%;width:${Math.max(0, P(r.hi) - P(base)).toFixed(2)}%"></i><b class="a" style="left:${P(r.lo).toFixed(2)}%">₹${esc(cr(r.lo))}</b><b class="z" style="left:${P(r.hi).toFixed(2)}%">₹${esc(cr(r.hi))}</b></div></div>`).join("")
+      + `<p class="tleg">The black line is the base case, ₹${esc(cr(base))} a share.${still.length ? ` Moving ${esc(still.map((r) => r.l.split(",")[0].toLowerCase()).join(" or "))} by ${esc(still[0].u)} changes it by less than ₹2.` : ""}</p>`;
+  }
   function renderValDyn() {
     const s = state.val, res = ER.runValuation(s), keys = Object.keys(s.scen);
+    renderLive();
     if (!keys.includes(state.scen)) state.scen = keys.includes("base") ? "base" : keys[0];
     const sel = state.scen, d = res.scen[sel];
     const warns = [...new Set(Object.values(res.scen).flatMap((x) => [...(x.errors || []), ...(x.warnings || [])]).concat(res.warnings || []))];
@@ -761,7 +938,7 @@
     football($("ffChart"), res.football, res.price);
     $("lgPeers").hidden = !res.football.some((x) => x.key === "pe" || x.key === "ev");
     if (d && d.ok) {
-      chart($("chFcf"), { title: `Cash each year, and what it is worth today, ₹ crore`, type: "bar", cats: d.rows.map((x) => x.year), height: 570, ratio: 0.93, fmt: fmtCr, labels: true,
+      chart($("chFcf"), { title: `Cash each year, and what it is worth today, ₹ crore`, type: "bar", cats: d.rows.map((x) => x.year), height: 520, ratio: 0.93, fmt: fmtCr, labels: true,
         series: [{ name: `Free cash flow, ${s.scen[sel].label.toLowerCase()} case`, values: d.rows.map((x) => x.fcff) }, { name: "Worth today", values: d.rows.map((x) => x.pv * d.adj) }] });
       // from the value of the business to the value of a share; parts are rounded so that the line on screen adds up
       const f = s.facts, dp = ERX.F.crDp(), R = (v) => +(+v).toFixed(dp), eq = R(d.equityRaw), nc = R(f.netCash), mi = R(f.nci || 0), ten = R(d.sumPV * d.adj), late = R(eq - nc + mi - ten);
@@ -776,7 +953,8 @@
     if (res.sensWG && b && b.ok) {
       heatTable($("sensWG"), res.sensWG, b.perShare, "Discount rate", "Terminal growth");
       heatTable($("sensGM"), res.sensGM, b.perShare, "Growth a year", "Cash EBITDA margin by year 5");
-    } else { $("sensWG").innerHTML = ""; $("sensGM").innerHTML = ""; }
+      tornado(s, b.perShare);
+    } else { $("torn").innerHTML = ""; $("sensWG").innerHTML = ""; $("sensGM").innerHTML = ""; }
   }
 
   // ---------------- decisions and rules
@@ -897,23 +1075,34 @@
     await loadScript(LIBS.pptx);
     return [`${stem()}_summary_deck.pptx`, await ERX.buildPptx(r, { ...o, PptxGenJS: window.PptxGenJS, JSZip: window.JSZip })];
   }
-  const bars = (x, y, w, hs, k = 4) => hs.map((h, i) => `<rect x="${x + i * w}" y="${y - h}" width="${w - k}" height="${h}" rx="2.5" fill="#a9c3fa"/><rect x="${x + i * w}" y="${y - h * 0.3}" width="${w - k}" height="${h * 0.3}" fill="#1f5be0"/>`).join("");
-  const lines = (x, y, ws, gap = 9, col = "#dfe5ef", h = 4) => ws.map((w, i) => `<rect x="${x}" y="${y + i * gap}" width="${w}" height="${h}" rx="2" fill="${col}"/>`).join("");
-  const PV = {
-    xlsx: `<rect x="36" y="22" width="288" height="172" rx="14" fill="#fff"/>${lines(56, 42, [96], 9, "#0c1a3a", 8)}${[0, 1, 2, 3, 4].map((r) => `<path d="M56 ${66 + r * 20}H304" stroke="#e9eef6"/>${lines(56, 74 + r * 20, [[62, 48, 70, 42, 58][r]], 9, "#93a0b8", 5)}${[0, 1, 2, 3].map((k) => `<rect x="${150 + k * 41}" y="${74 + r * 20}" width="28" height="5" rx="2.5" fill="${r % 2 ? "#0c1a3a" : "#1f5be0"}"/>`).join("")}`).join("")}<rect x="268" y="146" width="36" height="17" rx="5" fill="#ffd35c"/><rect x="273" y="152" width="26" height="5" rx="2.5" fill="#0c1a3a"/>${[0, 1, 2, 3].map((k) => `<rect x="${56 + k * 46}" y="172" width="40" height="12" rx="6" fill="${k ? "#f3f6fb" : "#0c1a3a"}"/>`).join("")}`,
-    pdf: `<g transform="translate(206 40) rotate(7)"><rect width="110" height="152" rx="7" fill="#fff"/>${lines(12, 16, [60], 9, "#0c1a3a", 6)}${lines(12, 34, [86, 80, 86, 52, 86, 78, 86, 62, 86, 70], 11)}</g><g transform="translate(66 18) rotate(-4)"><rect width="126" height="176" rx="8" fill="#fff"/>${lines(14, 18, [78], 9, "#0c1a3a", 8)}${lines(14, 34, [96, 62], 9)}<rect x="14" y="58" width="44" height="26" rx="6" fill="#1f5be0"/><rect x="63" y="58" width="49" height="26" rx="6" fill="#f3f6fb"/>${bars(14, 136, 16.6, [22, 30, 35, 36, 39, 43])}${lines(14, 148, [98, 88], 10)}</g>`,
-    pptx: `<g transform="translate(146 18)"><rect width="184" height="104" rx="10" fill="#0c1a3a"/>${lines(18, 22, [92, 64], 15, "#fff", 8)}<rect x="18" y="58" width="68" height="28" rx="7" fill="#ffd35c"/><rect x="92" y="58" width="74" height="28" rx="7" fill="rgba(255,255,255,.18)"/></g><g transform="translate(30 70)"><rect width="222" height="126" rx="10" fill="#fff"/>${lines(16, 16, [118], 9, "#0c1a3a", 8)}${bars(16, 110, 21, [30, 42, 49, 50, 55, 60], 5)}${[0, 1, 2].map((k) => `<rect x="152" y="${36 + k * 26}" width="54" height="21" rx="6" fill="${k ? "#f3f6fb" : "#dfe9ff"}"/><rect x="159" y="${44 + k * 26}" width="${[30, 24, 27][k]}" height="5" rx="2.5" fill="#0c1a3a"/>`).join("")}</g>`,
-  };
+  /** Small pictures of the three files, drawn with this company's own figures. */
+  function preview(kind) {
+    const c = ctx(state.result.basis), rev = c.years.map((y) => gv(c, "revenue_from_operations", y)), eb = c.years.map((y) => gv(c, "d_ebitda", y)), top = Math.max(1, ...rev.filter(isNum));
+    const res = state.val ? ER.runValuation(state.val) : null, has = res && isNum(res.weighted), name = state.company.length > 20 ? state.company.slice(0, 19).trim() + "…" : state.company;
+    const T = (x, y, s, txt, o = "") => `<text x="${x}" y="${y}" font-size="${s}" ${o}>${esc(txt)}</text>`, serif = 'font-family="Source Serif 4,Georgia,serif" fill="#0c1a3a"', ink = 'font-weight="600" fill="#0c1a3a"', soft = 'fill="#53607c"', end = 'text-anchor="end"';
+    const bars = (x, y, w, h) => { const b = w / rev.length; return rev.map((v, i) => (isNum(v) ? `<rect x="${(x + i * b).toFixed(1)}" y="${(y - (Math.max(0, v) / top) * h).toFixed(1)}" width="${(b * 0.78).toFixed(1)}" height="${((Math.max(0, v) / top) * h).toFixed(1)}" fill="#a9c3fa"/>` + (eb[i] > 0 ? `<rect x="${(x + i * b).toFixed(1)}" y="${(y - (eb[i] / top) * h).toFixed(1)}" width="${(b * 0.78).toFixed(1)}" height="${((eb[i] / top) * h).toFixed(1)}" fill="#1f5be0"/>` : "") : "")).join(""); };
+    if (kind === "xlsx") {
+      const Y = c.years.slice(-3), L = [["Revenue", "revenue_from_operations"], ["EBITDA", "d_ebitda"], ["Net profit", "profit_after_tax"], ["Total assets", "total_assets"], ["Operating cash", "cash_from_operations"]];
+      return `<rect width="320" height="200" rx="8" fill="#fff"/>${T(16, 28, 15, name, serif)}${Y.map((y, k) => T(196 + k * 54, 52, 10, y.replace("FY20", "FY"), `${end} ${soft}`)).join("")}${L.map(([l, k], n) => `<path d="M16 ${60 + n * 22}H304" stroke="#e6ebf4"/>${T(16, 75 + n * 22, 10.5, l, 'fill="#0c1a3a"')}${Y.map((y, q) => T(196 + q * 54, 75 + n * 22, 10.5, crc(gv(c, k, y)), `${end} ${ink}`)).join("")}`).join("")}<rect x="16" y="174" width="58" height="26" fill="#0c1a3a"/>${T(45, 191, 10, "Summary", 'text-anchor="middle" fill="#fff"')}${["Financials", "Ratios", "DCF", "Market"].map((s, n) => T(104 + n * 54, 191, 10, s, `text-anchor="middle" ${soft}`)).join("")}`;
+    }
+    if (kind === "pdf") return `<g transform="translate(166 18) rotate(4)"><rect width="126" height="190" fill="#fff" stroke="#d9e0ec"/>${T(12, 24, 11, "Statements", serif)}${[...Array(11)].map((_, n) => `<rect x="12" y="${38 + n * 13}" width="${[48, 40, 54, 44, 50, 36][n % 6]}" height="4" fill="#d9e0ec"/><rect x="78" y="${38 + n * 13}" width="14" height="4" fill="#c3cee1"/><rect x="98" y="${38 + n * 13}" width="16" height="4" fill="#c3cee1"/>`).join("")}</g><g transform="translate(24 10) rotate(-3)"><rect width="140" height="206" fill="#fff" stroke="#d9e0ec"/>${T(13, 27, 13, name, serif)}${T(13, 41, 8.5, `Equity research, ${c.y1}`, soft)}<rect x="13" y="52" width="114" height="36" fill="#1f5be0"/>${T(21, 65, 8, "Weighted value a share", 'fill="#fff"')}${T(21, 82, 15, has ? `₹${cr(res.weighted)}` : "–", 'font-weight="600" fill="#fff"')}${bars(13, 154, 114, 50)}${[0, 1, 2].map((n) => `<rect x="13" y="${168 + n * 10}" width="${[112, 104, 74][n]}" height="4" fill="#d9e0ec"/>`).join("")}</g>`;
+    return `<g transform="translate(92 0)"><rect width="220" height="124" rx="4" fill="#0a1a4a"/>${T(18, 44, 18, name, 'font-family="Source Serif 4,Georgia,serif" fill="#fff"')}${T(18, 62, 10, `${c.y0} to ${c.y1}`, 'fill="#cfdcfb"')}</g><g transform="translate(8 66)"><rect width="246" height="139" rx="4" fill="#fff" stroke="#d9e0ec"/>${T(16, 27, 13, "Revenue, and the EBITDA in it", serif)}${bars(16, 122, 136, 74)}${[["Revenue", crc(rev[rev.length - 1])], ["EBITDA", crc(eb[eb.length - 1])], ["Value", has ? `₹${cr(res.weighted)}` : "–"]].map(([l, v], n) => T(172, 54 + n * 28, 8.5, l, soft) + T(172, 67 + n * 28, 12.5, v, ink)).join("")}</g>`;
+  }
   function renderExport() {
-    const pend = state.result.items.filter((i) => i.status === "Pending").length;
-    $("gateText").textContent = pend ? "The files carry whatever you have changed here." : "Every call is made, and the files carry whatever you have changed here.";
-    $("gate").innerHTML = pend ? `<div class="warnbox">${ic("alert")}<span>${pend} item${pend > 1 ? "s" : ""} still need${pend > 1 ? "" : "s"} your review. <a href="#decisions">Open Decisions</a></span></div>` : "";
-    $("xgrid").innerHTML = [["xlsx", "Excel model", "Six sheets: summary, financials, ratios, live DCF, market and sources. Change an assumption and the value updates."],
-      ["pdf", "PDF report", "Eight pages: summary, charts, quality checks, valuation range and the statements."],
-      ["pptx", "PowerPoint deck", "Fourteen slides. Every chart and table is editable."]]
-      .map(([k, t, d]) => `<div class="x"><h3>${esc(t)}</h3><svg class="pv" viewBox="0 0 360 216" aria-hidden="true">${PV[k]}</svg><p>${esc(d)}</p><button class="btn" type="button" data-x="${k}">Download</button></div>`).join("");
+    const r = state.result, c = ctx(r.basis), q = ERX.quality(r), pend = r.items.filter((i) => i.status === "Pending").length, res = state.val ? ER.runValuation(state.val) : null;
+    $("gateText").textContent = "Three files, written from what is on these pages. They carry every figure and assumption you have changed.";
+    $("gate").innerHTML = pend ? `<div class="warnbox">${ic("alert")}<span>${pend} decision${pend > 1 ? "s" : ""} still need${pend > 1 ? "" : "s"} you. The files will say so. <a href="#decisions">Open Decisions</a></span></div>` : "";
+    const R = [["quality", "The accounts tie", `${q.passed} of ${q.checks}`, q.passed === q.checks], ["decisions", "Judgement calls made", `${r.items.length - pend} of ${r.items.length}`, !pend], ["market", "Share price", res && res.price ? `₹${cr(res.price)}${state.val.market.price_date ? `, ${state.val.market.price_date}` : ""}` : "Not set", !!(res && res.price)],
+      ["quality", "Earnings quality", `${q.pass} pass, ${q.watch} to watch${q.flag ? `, ${q.flag} flagged` : ""}`, !q.flag], ["valuation", "Assumptions", state.valEdited ? "Changed by you" : "Starting values", true]];
+    $("ready").innerHTML = R.map(([h, l, v, ok]) => `<li${ok ? "" : ' class="w"'}><a href="#${h}">${ic(ok ? "check" : "alert")}<span>${esc(l)}</span><b>${esc(v)}</b></a></li>`).join("");
+    $("says").innerHTML = ERX.takeaways(r, c, state.val ? ERX.valuationPack(r, state.val) : null).slice(0, 5).map((x) => `<li>${esc(x)}</li>`).join("");
+    $("xgrid").innerHTML = [["xlsx", "Excel model", "Six sheets with live formulas. Change an assumption and the value updates."],
+      ["pdf", "PDF report", "Eight pages: summary, performance, quality, valuation and the statements."],
+      ["pptx", "PowerPoint deck", "Fourteen slides. Every chart and table can be edited."]]
+      .map(([k, n, d]) => `<div class="x"><div class="pvw"><svg class="pv" viewBox="0 0 320 200" aria-hidden="true">${preview(k)}</svg></div><h3>${esc(n)}</h3><p>${esc(d)}</p><button class="btn" type="button" data-x="${k}" aria-label="Download the ${esc(n)}">Download</button></div>`).join("");
     if (inClaude()) downloadsNS().then((dl) => { if (!dl) { $("xmsg").textContent = NO_DL; document.querySelectorAll("[data-x]").forEach((b) => (b.disabled = true)); } });
   }
+  const FILE = { xlsx: "Excel model", pdf: "PDF report", pptx: "PowerPoint deck" };
   async function onExport(kind, btn) {
     const msg = $("xmsg");
     btn.disabled = true;
@@ -923,12 +1112,12 @@
       let name, data;
       if (kind === "zip") {
         const parts = [];
-        for (const k of ["xlsx", "pdf", "pptx"]) { msg.textContent = `Building ${k.toUpperCase()}…`; parts.push(await build(k)); }
+        for (const k of ["xlsx", "pdf", "pptx"]) { msg.textContent = `Building the ${FILE[k]}…`; parts.push(await build(k)); }
         const z = new window.JSZip();
         for (const [n, d] of parts) z.file(n, d, { createFolders: false });
         data = await z.generateAsync({ type: "arraybuffer", compression: "DEFLATE" });
         name = `${stem()}_research_pack.zip`;
-      } else { msg.textContent = `Building ${kind.toUpperCase()}…`; [name, data] = await build(kind); }
+      } else { msg.textContent = `Building the ${FILE[kind]}…`; [name, data] = await build(kind); }
       const res = await saveFile(name, data);
       msg.textContent = res.ok ? `${name} is ready.` : res.msg;
     } catch (e) { msg.textContent = `Could not build the file: ${(e && e.message) || e}`; }
@@ -953,7 +1142,7 @@
       <div class="strip"><i style="width:44%"></i><i style="width:68%"></i><p class="excerpt">${line}</p><i style="width:62%"></i><i style="width:36%"></i></div>
       <p>Page ${esc(nIN0.format(s.page))}, ${own ? `in the ${esc(fy)} report` : "in the next year’s report, as the comparative figure"}. Printed ${esc(metric === "eps_basic_diluted" ? "in ₹ a share" : metric === "shares_basic_nos" ? "as a number of shares" : s.unit === "unknown" ? "in the report’s own unit" : `in ₹ ${s.unit}`)}.</p>
       ${restated ? `<p class="note">${esc(restated.message)}</p>` : ""}
-      <div id="dwPage">${doc ? '<p class="muted small">Drawing the page…</p>' : `<p class="muted small">Run the PDF itself to see the whole page here.</p>`}</div>`;
+      <div id="dwPage">${doc ? '<p class="muted small">Drawing the page…</p>' : `<p class="muted small">${state.demo ? "This is the line as printed. Read your own PDF and the whole page is drawn here." : "This is the line as printed. To see the whole page, read the PDF again: the files themselves are never kept."}</p>`}</div>`;
     if (fromCell && fromCell.classList) fromCell.classList.remove("sel");
     fromCell = from || $("stTable").querySelector(`button.cell[data-m="${metric}"][data-y="${fy}"]`);
     if (fromCell) fromCell.classList.add("sel");
@@ -999,34 +1188,44 @@
     state.view = h;
     if (state.screen === "app") renderView();
   }
+  const toTop = () => { const y = $("desk").getBoundingClientRect().top + window.scrollY; if (window.scrollY > y) window.scrollTo({ top: y, behavior: "instant" }); };
   function bind() {
-    $("tabs").innerHTML = VIEWS.map(([v, l]) => `<a href="#${v}" data-v="${v}">${esc(l)}</a>`).join("");
-    addEventListener("hashchange", () => { route(); if (window.scrollY > 300) window.scrollTo(0, 0); });
-    $("home").onclick = (e) => { e.preventDefault(); if (state.result && state.screen === "landing") setScreen("app"); else if (state.result) { location.hash = "overview"; } };
+    const label = Object.fromEntries(VIEWS);
+    $("tabs").innerHTML = GROUPS.map(([g, vs]) => `<h2>${g}</h2>${vs.map((v) => `<a href="#${v}" data-v="${v}"><span>${esc(label[v])}</span><small></small></a>`).join("")}`).join("");
+    addEventListener("hashchange", () => { route(); if (state.screen === "app" && VIEW_IDS.includes(location.hash.slice(1))) toTop(); });
     $("pick").onclick = () => $("files").click();
-    $("sample").onclick = () => loadSample();
-    $("files").onchange = (e) => { if (e.target.files.length) runFiles(e.target.files); e.target.value = ""; };
+    $("readBtn").onclick = () => { if (state.queue.length) runFiles(state.queue); };
+    $("queue").onclick = (e) => { const b = e.target.closest("[data-qi]"); if (!b) return; state.queue.splice(+b.dataset.qi, 1); renderQueue(); $("pick").focus(); };
+    $("files").onchange = (e) => { if (e.target.files.length) addFiles(e.target.files); e.target.value = ""; };
     $("drop").onsubmit = (e) => e.preventDefault();
     $("cancel").onclick = () => state.abort && state.abort.abort();
+    const pickCo = (e) => { const o = e.target.closest("[data-open]"), x = e.target.closest("[data-rm]"); if (x) dropCompany(x.dataset.rm); else if (o) openCompany(o.dataset.open); };
+    $("lib").onclick = pickCo;
+    $("swList").onclick = pickCo;
+    placeBasis();
+    small.addEventListener("change", placeBasis);
+    $("swBtn").onclick = () => switcher($("swPop").hidden);
+    document.addEventListener("click", (e) => { if (!$("swPop").hidden && !e.target.closest(".sw") && e.target.isConnected) switcher(false); });
     $("newBtn").onclick = () => {
+      switcher(false);
       try { sessionStorage.removeItem("erd.sample"); } catch (e) { /* storage unavailable */ }
       history.replaceState(null, "", location.pathname + location.search);
       setScreen("landing"); window.scrollTo(0, 0); $("pick").focus();
     };
-    $("backBtn").onclick = () => {
-      try { if (state.demo) sessionStorage.setItem("erd.sample", "1"); } catch (e) { /* storage unavailable */ }
-      history.replaceState(null, "", `#${state.view}`); setScreen("app");
-    };
+    $("stSeg").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; state.stSec = b.dataset.s; renderStatements(); $("stBox").scrollTop = 0; $("stSeg").querySelector("[aria-pressed=true]").focus(); };
+    $("stMode").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; state.stMode = b.dataset.m; renderStatements(); };
+    $("stFind").oninput = (e) => { state.stFind = e.target.value; renderStatements(); $("stBox").scrollTop = 0; };
+    $("tie").onclick = (e) => { const b = e.target.closest(".tk"); if (b) showTie(b); };
     const dz = $("drop");
     addEventListener("dragover", (e) => { e.preventDefault(); if (state.screen === "landing") dz.classList.add("over"); });
     addEventListener("dragleave", (e) => { if (!e.relatedTarget) dz.classList.remove("over"); });
-    addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("over"); if (state.screen !== "busy" && e.dataTransfer && e.dataTransfer.files.length) runFiles(e.dataTransfer.files); });
+    addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("over"); if (state.screen !== "busy" && e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
     $("basisSeg").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; state.basis = b.dataset.b; rendered.clear(); renderView(); };
     $("coName").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } };
-    $("coName").onblur = (e) => { const t = e.target.textContent.trim(); if (t) state.company = t.slice(0, 80); e.target.textContent = state.company; };
+    $("coName").onblur = (e) => { const t = e.target.textContent.trim(); if (t) state.company = t.slice(0, 80); e.target.textContent = state.company; $("swName").textContent = state.company; if (t) keepCompany(); };
     $("stTable").onclick = (e) => { const b = e.target.closest("button.cell"); if (b) openSource(b.dataset.m, b.dataset.y); };
     $("dwClose").onclick = closeDrawer;
-    addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("drawer").hidden) closeDrawer(); });
+    addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (!$("swPop").hidden) { switcher(false); $("swBtn").focus(); } else if (!$("drawer").hidden) closeDrawer(); });
     const pickScen = (e) => { const b = e.target.closest("[data-s]"); if (!b || !state.val) return; state.scen = b.dataset.s; renderValDyn(); };
     $("valHero").onclick = pickScen;
     $("valAssume").oninput = (e) => {
@@ -1041,10 +1240,11 @@
         $("valAssume").querySelector(`[data-sk="${k}"][data-sp=ronicSpread]`).value = +(state.val.scen[k].ronicSpread * 100).toFixed(2);
       }
       state.valEdited = true;
-      rendered.delete("overview");
+      state.kept[state.id] = clone(state.val.scen);
+      rendered.delete("overview"); rendered.delete("export");
       renderValDyn();
     };
-    $("valReset").onclick = () => { if (!state.valBase) return; state.val.scen = clone(state.valBase.scen); ER.setSpreads(state.val); state.valEdited = false; rendered.delete("overview"); rerender("valuation"); };
+    $("valReset").onclick = () => { if (!state.valBase) return; state.val.scen = clone(state.valBase.scen); ER.setSpreads(state.val); state.valEdited = false; delete state.kept[state.id]; rendered.delete("overview"); rendered.delete("export"); rerender("valuation"); toast("Back to the starting assumptions"); };
     $("v-market").oninput = (e) => {
       const el = e.target, s = state.val;
       if (!s) return;

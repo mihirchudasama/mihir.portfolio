@@ -237,7 +237,7 @@ class Portfolio extends Live {
     }
   }
   componentWillUnmount() { if (this.fanEl && this.move) this.fanEl.removeEventListener('pointermove', this.move); this.io && this.io.disconnect(); this.ro && this.ro.disconnect(); }
-  CAPS = ['Six years of results, read straight from the PDFs.', '13 checks on earnings quality, each marked pass, watch or flag.', 'An 8-page report, an Excel model with 896 live formulas and a 14-slide deck.'];
+  CAPS = ['Six years of results, read straight from the PDFs.', 'Three cases, every assumption open to change, and the value of one share.', 'An 8-page report, an Excel model with 896 live formulas and a 14-slide deck.'];
   // line, year, ₹ crore, ₹ crore in full, page, own report?, printed line before / the figure / after
   FIGS = [["Revenue","FY2021","3,288","3,288.13","1,839",0,"Revenue from Operations 27 4,41,049","3,28,813",""],
     ["Revenue","FY2022","4,410","4,410.49","1,839",1,"Revenue from Operations 27","4,41,049","3,28,813"],
@@ -329,6 +329,18 @@ class Portfolio extends Live {
     v.bps = s.bps; v.drop = ((1 - val) * 100).toFixed(1) + '%'; v.setBps = (e) => this.setState({ bps: +e.target.value });
     v.mx = (s.bps * 3).toFixed(1); v.my = (20 + (1 - val) * 1200).toFixed(1);
     this.dcfVals(v);
+    // the guided DCF: what each step holds, and what to make of it
+    {
+      const k = s.dc || 'base', set = this.dSetup(s), r = this.E.runValuation(set).scen[k], i = r.inputs, f = set.facts, n0 = (x) => this.dIn(x, Math.abs(x) < 100 ? 1 : 0), pc = (x) => this.dPc(x);
+      const [g, , w, t] = s.dn[k], y5 = r.ok ? r.rows[4] : null, need = r.ok ? r.rows.slice(0, 5).reduce((a, x) => a + x.capex - x.dep + x.dnwc, 0) : 0, name = { worst: 'Worst', base: 'Base', best: 'Best' }[k];
+      v.g0 = '₹' + n0(f.rev) + ' crore of revenue, ' + this.dP(s.dv[1]) + ' EBITDA margin'; v.g1 = name + ' case: ' + pc(g / 100) + ' growth, margin to ' + pc(i.mT);
+      v.g2 = name + ' case: ' + pc(w / 100) + ' a year'; v.g3 = name + ' case: ' + pc(t / 100) + ' growth for good';
+      v.xfw = /needs a number/.test(v.xfm) ? 'watch' : '';
+      v.n1 = !y5 ? 'These inputs do not work together yet.' : 'Revenue goes from ₹' + n0(f.rev) + ' crore to ₹' + n0(y5.rev) + ' crore by year 5. ' + (need > 0 ? 'Growing that much takes ₹' + n0(need) + ' crore of new capital.' : 'It needs no new capital to get there.') + (g > 10 ? ' That is faster than India’s economy, about 10% a year before inflation is taken out, so have a reason for it.' : '');
+      v.n1w = g > 10 || !y5 ? 'watch' : '';
+      const gap = w - t; v.n2 = 'At ' + pc(w / 100) + ', ₹100 arriving in ten years is worth ₹' + (100 / (1 + w / 100) ** 10).toFixed(0) + ' today.' + (gap < 5 ? ' It is only ' + gap.toFixed(1) + ' points above growth after year ten, so small changes will swing the value a lot.' : ''); v.n2w = gap < 5 ? 'watch' : '';
+      const sh = r.ok && r.ev > 0 ? r.tvShare : NaN; v.n3 = !(sh >= 0) ? 'On these inputs the business makes no cash to value.' : Math.round(sh * 100) + '% of the value comes after year ten.' + (sh > 0.75 ? ' That is a lot to rest on one assumption.' : ' The rest comes from years you can check.'); v.n3w = !(sh >= 0) || sh > 0.75 ? 'watch' : '';
+    }
     // the small DCF card at the top moves the base case
     const hb = this.E.runValuation(this.dSetup(s)).scen.base.perShare;
     v.xhv = this.dRs(hb); v.xhg = this.dPc(s.dn.base[0] / 100); v.xhs = s.dn.base[0]; v.xhc = (e) => this.setState({ dc: 'base', dn: { ...s.dn, base: [+e.target.value, ...s.dn.base.slice(1)] } });
@@ -356,3 +368,36 @@ class Portfolio extends Live {
   page.paint();
   page.componentDidMount();
 }
+
+/* the header menu, and the steps of the guided DCF */
+{
+  document.documentElement.classList.add('js');
+  const mb = document.querySelector('.mb'), menu = document.getElementById('menu');
+  const open = (on) => { mb.setAttribute('aria-expanded', on); mb.textContent = on ? 'Close' : 'Menu'; menu.dataset.open = on; };
+  if (mb) {
+    mb.addEventListener('click', () => open(mb.getAttribute('aria-expanded') !== 'true'));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mb.getAttribute('aria-expanded') === 'true') { open(false); mb.focus(); } });
+    menu.addEventListener('click', () => open(false));
+  }
+  const steps = [...document.querySelectorAll('.stp')];
+  const show = (i, go) => {
+    steps.forEach((x, j) => { x.dataset.on = i === j; x.querySelector('h2 button').setAttribute('aria-expanded', i === j); });
+    if (go && steps[i]) { const b = steps[i].querySelector('h2 button'), bar = document.querySelector('.ans').getBoundingClientRect().bottom; b.focus({ preventScroll: true }); if (b.getBoundingClientRect().top < bar) scrollBy(0, b.getBoundingClientRect().top - bar - 8); }
+  };
+  steps.forEach((x, i) => x.querySelector('h2 button').addEventListener('click', () => show(x.dataset.on === 'true' ? -1 : i)));
+  document.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', () => show(+b.dataset.next, true)));
+}
+
+/* report pages, opened large */
+{
+  const box = document.getElementById('view'), list = [...document.querySelectorAll('#pgs button')];
+  if (box && list.length) {
+    let at = 0;
+    const put = (i) => { at = (i + list.length) % list.length; const m = list[at].querySelector('img'); document.getElementById('vimg').src = m.src; document.getElementById('vimg').alt = list[at].textContent.trim(); document.getElementById('vcap').textContent = list[at].textContent.trim(); box.scrollTop = 0; };
+    list.forEach((b, i) => b.addEventListener('click', () => { put(i); box.showModal(); }));
+    box.addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (b ? b.dataset.d === '0' : e.target === box) { box.close(); return; } if (b) put(at + +b.dataset.d); });
+    box.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') put(at + 1); if (e.key === 'ArrowLeft') put(at - 1); });
+    box.addEventListener('close', () => list[at].focus());
+  }
+}
+
