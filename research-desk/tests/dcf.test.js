@@ -165,3 +165,9 @@ test("48 zero and negative margins remain valid operating scenarios", () => {
   assert.equal(run({ ...S, mT:0 }).ok,true);
   assert.equal(run({ ...S, mT:-0.10 }).ok,true);
 });
+
+test("49 overflow in forecast arithmetic returns a controlled error", () => {
+  const r=run(S,{ ...F, rev:1e308 });
+  assert.equal(r.ok,false); assert.ok(r.errors.some(x=>/non-finite/i.test(x)));
+  assert.equal(r.rows.length,0);
+});
