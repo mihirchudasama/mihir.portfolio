@@ -782,6 +782,9 @@
         }
         if (metric === "eps_basic_diluted" && (/number of|weighted average/i.test(r.parent) || /\bnos?\b/i.test(r.label.replace(/[().]/g, " ")))) metric = "shares_basic_nos";
         if (!metric && stmt === "income_statement" && /^owners of the (?:company|parent)$/i.test(r.label.trim()) && /profit/i.test(r.parent || "") && !/comprehensive/i.test(r.parent || "")) metric = "profit_owners";
+        // a balance sheet printed without section headings: labels that can only mean one thing still count
+        if (!metric && stmt === "balance_sheet" && !r.section) metric = { "trade payables": "trade_payables_total", borrowings: "borrowings_non_current", "lease liabilities": "lease_liabilities_non_current" }[nl] || null;
+        if (!metric && stmt === "balance_sheet") metric = nl === "total assets" ? "total_assets" : /^total (?:equity and liabilities|liabilities and equity)$/.test(nl) ? "total_equity_and_liabilities" : null;
         if (metric && NOT_IN[r.section] && NOT_IN[r.section].has(metric)) metric = null;
         if (agg) {
           const key = `${metric}|${r.parent}`;
@@ -891,6 +894,102 @@
     return { panels, sources, findings };
   }
 
+  // ------------------------------------------------------------------ lines the dictionary does not know
+  const DEBT = /\b(?:borrowings?|(?:term|bank|vehicle|demand|secured|unsecured) loans?|loans? from|debentures?|bonds?|ncds?|commercial papers?|cash credit|overdrafts?|working capital (?:loans?|demand|facilit\w+)|packing credit|(?:buyers?|suppliers?) credit|bills? discounted|external commercial|ecbs?|inter ?corporate (?:loans?|deposits?)|public deposits?|current maturit\w+ of (?:long term )?(?:debts?|loans?)|preference shares?|notes payable|finance from)\b|^(?:long term |short term |other )?loans?$|^debt$/;
+  const NOT_DEBT = /\b(?:interest accrued|accrued interest|lease|provision|receivables?|prepaid|equity component)\b/;
+  // Lines the tool knows and leaves out of the valuation on purpose.
+  const KNOWN_BS = /^(?:other |total |current |non current |long term |short term |net |deferred |capital )*(?:financial |tax |income tax |contract |biological |regulatory |deferral |refund |employee |benefits? |derivative )*(?:assets?|liabilit(?:y|ies)|loans?(?: and advances)?|advances?|investments?|provisions?|obligations?|deposits?|receivables?|payables?|others?|reserves?|income|revenue)(?: net| current| non current)*$|provision|employee benefit|gratuity|tax|investment|goodwill|intangible|under development|unbilled|held for sale|disposal|advances?|security deposits?|grants?|statutory dues|unearned|warrants?|share application|treasury|summary of|accounting polic|trade payables?|outstanding dues|creditors|accrued|dividend|cash and|bank balances?|total|property|plant|^land|^buildings?|equity|reserves?|surplus|retained|shareholders|premium/;
+  const LEASE_PAID = (n) => /\bleases?\b/.test(n) && /\b(?:repayment|repaid|payments?|paid|principal)\b/.test(n) && !/deposit|income|received|gain|unwinding|modif|reassess|termination|land/.test(n);
+
+  /**
+   * Reads each balance sheet as a whole: do the lines read add up to its printed totals, and is any of them borrowed
+   * money or a large amount the dictionary has no name for? Nothing here changes a figure; analyse() applies the decisions.
+   */
+  function unknownLines(obs, sources, panels) {
+    const debt = new Map(), lease = new Map(), odd = new Map(), findings = [];
+    const cr = (o) => (o.unit === "unknown" ? NaN : convert(o.value, o.unit, "crore"));
+    const note = (map, basis, fy, o, extra = {}) => {
+      const k = `${basis}|${o.section}|${norm(o.label)}`;
+      if (!map.has(k)) map.set(k, { key: k, basis, label: o.label, section: o.section, stmt: o.stmt, amounts: {}, rows: {}, ...extra });
+      const e = map.get(k); e.amounts[fy] = (e.amounts[fy] || 0) + cr(o); e.rows[fy] = o;
+      if (extra.unsure) e.unsure = true;
+    };
+    for (const [basis, P] of Object.entries(panels)) for (const fy of P.years) {
+      const src = (m) => sources.find((x) => x.basis === basis && x.fy === fy && x.metric === m);
+      const page = src("total_equity_and_liabilities") || src("total_assets");
+      const val = (m) => (P.rows[m] && isNum(P.rows[m][fy]) ? P.rows[m][fy] : NaN);
+      if (page) {
+        const all = obs.filter((o) => o.docIdx === page.docIdx && o.stmt === "balance_sheet" && o.basis === basis && o.fy === fy && o.col === page.col && isNum(cr(o)))
+          .sort((a, b) => a.page - b.page || a.row - b.row);
+        // the two printed totals split the page into its two sides, whichever comes first
+        const iA = all.findIndex((o) => o.metric === "total_assets"), iL = all.findIndex((o) => o.metric === "total_equity_and_liabilities");
+        const isTotal = (o) => /^(?:sub ?)?totals?\b/.test(norm(o.label)) && !/outstanding dues/.test(norm(o.label));
+        const side = (from, to) => all.slice(from, to).filter((o) => !isTotal(o) && o.metric !== "total_equity" && o.metric !== "total_liabilities");
+        const A = iA < 0 ? [] : iL >= 0 && iL < iA ? side(iL + 1, iA) : side(0, iA), L = iL < 0 ? [] : iA >= 0 && iA < iL ? side(iA + 1, iL) : side(0, iL);
+        const sum = (list) => list.reduce((t, o) => t + cr(o), 0);
+        const tot = val("total_equity_and_liabilities"), D = L.filter((o) => !o.metric && !/assets$/.test(o.section) && cr(o) > 0 && DEBT.test(norm(o.label)) && !NOT_DEBT.test(norm(o.label)));
+        if (D.length) {
+          const s = sum(L), d = sum(D), known = (val("borrowings_current") || 0) + (val("borrowings_non_current") || 0);
+          const adds = isNum(tot) && Math.abs(s - tot) <= Math.max(0.05, 0.005 * tot), split = isNum(tot) && !adds && Math.abs(s - d - tot) <= Math.max(0.05, 0.005 * tot);
+          if (!split) for (const o of D) note(debt, basis, fy, o, adds || !known ? {} : { unsure: true }); // split: a breakdown of a figure already counted
+        }
+        for (const [name, list, total] of [["asset", A, val("total_assets")], ["equity and liability", L, tot]]) {
+          const s = sum(list);
+          if (list.length && isNum(total) && total - s > Math.max(0.05, 0.005 * total)) findings.push({ rule: "lines_vs_total", severity: "warning", fy, basis, needsReview: true,
+            message: `The ${name} lines read add up to ₹${fmt2(s)} cr, but the printed total is ₹${fmt2(total)} cr. ₹${fmt2(total - s)} cr was not read: look for a missed line on page ${page.page}.`, detail: { computed: s, reported: total } });
+        }
+        for (const o of [...A, ...L]) if (!o.metric && !D.includes(o) && Math.abs(cr(o)) >= 0.01 * (val("total_assets") || Infinity) && !KNOWN_BS.test(norm(o.label))) note(odd, basis, fy, o);
+      }
+      // lease payments under another name: missing them makes cash flow look higher than it is
+      const cf = src("cash_from_operations");
+      if (cf) for (const o of obs) {
+        if (o.metric || o.stmt !== "cash_flow" || o.docIdx !== cf.docIdx || o.basis !== basis || o.fy !== fy || o.col !== cf.col || !(cr(o) < 0) || !LEASE_PAID(norm(o.label))) continue;
+        const metric = /interest|finance charge/.test(norm(o.label)) && !/principal|including|along with/.test(norm(o.label)) ? "lease_interest_paid" : "lease_principal_paid";
+        if (!isNum(val(metric))) note(lease, basis, fy, o, { metric });
+      }
+    }
+    return { debt: [...debt.values()], lease: [...lease.values()], odd: [...odd.values()], findings };
+  }
+
+  const COUNTED = { debt_line: "Count as debt", lease_line: "Count as lease payment" };
+  const counts = (it) => it.decision === COUNTED[it.kind] && it.status !== "Rejected";
+  /** Borrowed money and lease payments under unfamiliar names join the lines they belong to, unless a person left them out. */
+  function applyFoundLines(items, panels, sources) {
+    for (const it of items) {
+      if (!COUNTED[it.kind] || !counts(it)) continue;
+      const { basis, section, amounts, rows } = it.meta, P = panels[basis], metric = it.meta.metric || (section === "current_liabilities" ? "borrowings_current" : "borrowings_non_current");
+      if (!P) continue;
+      const R = (P.rows[metric] = P.rows[metric] || {});
+      for (const [fy, v] of Object.entries(amounts)) {
+        R[fy] = (isNum(R[fy]) ? R[fy] : 0) + v;
+        const o = rows[fy];
+        if (o) sources.push({ ...o, metric, kind: o.col === 0 ? "own report" : "comparative only", v });
+      }
+    }
+  }
+
+  /** What a reader of the valuation should know about the figures under it (A4: failed checks reach the valuation). */
+  function valuationNotes(basis, panels, findings, items, setup) {
+    const P = panels[basis], y1 = P.years[P.years.length - 1], out = [], mine = findings.filter((x) => x.basis === basis);
+    const failed = mine.filter((x) => x.severity === "error" && x.rule !== "completeness"), yrs = [...new Set(failed.map((x) => x.fy))].sort();
+    if (failed.length) out.push(`${failed.length} accounting check${failed.length > 1 ? "s" : ""} failed for ${yrs.join(", ")}, so this value may rest on a misread figure. See Decisions.`);
+    const gap = mine.filter((x) => x.rule === "lines_vs_total" && x.fy === y1);
+    if (gap.length) out.push(`Part of the ${y1} balance sheet was not read, so a debt or an asset may be missing here. See Decisions.`);
+    const lack = mine.find((x) => x.rule === "completeness" && x.severity === "error" && x.fy === y1);
+    if (lack) out.push(`Some ${y1} figures were not found: ${(lack.detail.missing || []).map((k) => k.replace(/_/g, " ")).join(", ")}.`);
+    for (const it of items) if (it.kind === "debt_line" && it.meta.basis === basis && isNum(it.meta.amounts[y1])) {
+      out.push(`"${it.meta.label}" (₹${fmt2(it.meta.amounts[y1])} cr) ${counts(it) ? "is counted as debt" : "looks like debt but is not counted"}. See Decisions.`);
+    }
+    for (const it of items) if (it.kind === "lease_line" && it.meta.basis === basis && isNum(it.meta.amounts[y1]))
+      out.push(`"${it.meta.label}" (₹${fmt2(-it.meta.amounts[y1])} cr) ${counts(it) ? "is counted as a lease payment" : "looks like a lease payment but is not counted"}. See Decisions.`);
+    const lost = missingYears(P.years);
+    if (lost.length) out.push(`${lost.join(", ")} ${lost.length > 1 ? "are" : "is"} missing. Growth across the gap is shown as a yearly rate.`);
+    const F1 = setup.facts, none = (k) => !(P.rows[k] && isNum(P.rows[k][y1]));
+    if (F1.leases > 0.02 * (F1.rev || Infinity) && P.rows.cash_from_operations && none("lease_principal_paid") && none("lease_interest_paid")) out.push(`There are lease liabilities of ₹${fmt2(F1.leases)} cr, but no lease payments were found, so cash flow may look too high.`);
+    if (setup.guessed) out.push(`The report reads like ${setup.guessed === "bank" ? "a bank or lender" : "an insurer"}, so that company type was chosen. If that is wrong, change it on the Market tab.`);
+    return out;
+  }
+
   // ------------------------------------------------------------------ validation rules
   const TOL = 0.005, FLOOR = 0.05;
   const close = (a, b, tol = TOL, floor = FLOOR) => Math.abs(a - b) <= Math.max(floor, tol * Math.max(Math.abs(a), Math.abs(b)));
@@ -975,6 +1074,11 @@
   }
 
   // ------------------------------------------------------------------ derived figures
+  const yearNo = (fy) => +String(fy).slice(2);
+  /** The year before, only if it was supplied: a gap is never treated as one year. */
+  const yearBefore = (Y, y) => { const p = Y[Y.indexOf(y) - 1]; return p && yearNo(y) - yearNo(p) === 1 ? p : undefined; };
+  const missingYears = (Y) => { const out = []; for (let i = 1; i < Y.length; i++) for (let n = yearNo(Y[i - 1]) + 1; n < yearNo(Y[i]); n++) out.push(`FY${n}`); return out; };
+
   /** Adds d_* rows (derived, never mistaken for reported facts). Missing inputs give NaN. */
   function addDerived(P) {
     const R = P.rows, Y = P.years;
@@ -1001,7 +1105,7 @@
     if (has("trade_receivables")) set("d_trade_payables", (y) => (z("trade_payables_msme", y) + z("trade_payables_others", y)) || z("trade_payables_total", y));
     if (!has("capex") && has("ppe") && has("depreciation_amortisation")) {
       const fa = (y) => z("ppe", y) + z("cwip", y) + z("other_intangible_assets", y);
-      set("d_capex_bs", (y) => { const i = Y.indexOf(y); return i < 1 ? NaN : fa(y) - fa(Y[i - 1]) + g("depreciation_amortisation", y); });
+      set("d_capex_bs", (y) => { const p = yearBefore(Y, y); return p ? fa(y) - fa(p) + g("depreciation_amortisation", y) : NaN; });
     }
     return P;
   }
@@ -1029,7 +1133,7 @@
   function ratios(P) {
     const Y = P.years, R = P.rows;
     const g = (k, y) => (R[k] && isNum(R[k][y]) ? R[k][y] : NaN);
-    const prev = (y) => Y[Y.indexOf(y) - 1];
+    const prev = (y) => yearBefore(Y, y);
     const avg = (k, y, f) => { const p = prev(y); return p ? (f(y) + f(p)) / 2 : NaN; };
     const eq = (y) => g("d_total_equity", y);
     const cap = (y) => g("d_total_equity", y) + g("d_borrowings", y) + g("d_lease_liabilities", y);
@@ -1061,7 +1165,7 @@
   }
 
   // ------------------------------------------------------------------ review items and decisions
-  function buildReviewItems(panels, sources, findings) {
+  function buildReviewItems(panels, sources, findings, unknown = { debt: [], lease: [], odd: [] }) {
     const items = [];
     const add = (item, detail, options, kind, meta = {}) =>
       items.push({ id: `${kind}:${items.length}`, item, detail, options, kind, meta, status: "Pending", decision: "", note: "" });
@@ -1097,6 +1201,13 @@
       add(`${STL[c.stmt] || c.stmt} ${c.fy}: files disagree`, `${c.list.length} line${c.list.length > 1 ? "s" : ""} differ between ${c.used} and ${c.other} (${eg}${c.list.length > 3 ? "; …" : ""}).`,
         `Use ${c.used} / Use ${c.other}`, "conflict", c);
     }
+    const spread = (a) => Object.keys(a).sort().map((y) => `${y} ₹${fmt2(Math.abs(a[y]))} cr`).join(", ");
+    for (const e of unknown.debt) add(`"${e.label}" (${e.basis})`, `This line is not in the tool's dictionary, but it reads like borrowed money: ${spread(e.amounts)}.${e.unsure ? " Borrowings were also read, and this may already be part of them." : ""}`,
+      "Count as debt / Leave out", "debt_line", e);
+    for (const e of unknown.lease) add(`"${e.label}" (${e.basis})`, `This line is not in the tool's dictionary, but it reads like a lease payment: ${spread(e.amounts)}.`,
+      "Count as lease payment / Leave out", "lease_line", e);
+    for (const e of unknown.odd) add(`"${e.label}" (${e.basis})`, `This line is not in the tool's dictionary, so the analysis does not use it: ${spread(e.amounts)}.`,
+      "Fine to leave out / Needs correcting", "unknown_line", e);
     for (const f of findings) {
       if (!f.needsReview || f.rule === "source_conflict") continue;
       const d = f.detail || {};
@@ -1104,7 +1215,7 @@
         add(`Restatement ${d.metric} ${f.fy} (${f.basis})`, f.message, "Keep original / Use restated", "restatement", { own: d.own, restated: d.restated });
       else if (f.rule === "completeness")
         add(`Missing figures ${f.fy} (${f.basis})`, f.message, "Locate / Accept gap", "missing", { missing: d.missing || [] });
-      else add(`${f.rule.replace(/_/g, " ")} ${f.fy} (${f.basis})`, f.message, "Accept with note / Correct / Exclude", "validation",
+      else add(`${cap1(f.rule.replace(/_/g, " "))} ${f.fy} (${f.basis})`, f.message, "Accept with note / Correct / Exclude", "validation",
         { computed: d.computed, reported: d.reported });
     }
     return items;
@@ -1142,6 +1253,14 @@
         if (d <= r.tolerance_pct) return ["Keep original", `Rule restatement: difference ${d.toFixed(2)}% is within ${r.tolerance_pct}%. ${r.why}`];
       }
       return null;
+    }
+    if (k === "debt_line") {
+      const r = pol.unknown_debt || RULES.POLICY.unknown_debt;
+      return m.unsure || !r.count_as_debt ? null : ["Count as debt", `Rule unknown_debt. ${r.why}`]; // unsure: it may already be counted, so a person decides
+    }
+    if (k === "lease_line") {
+      const r = pol.unknown_lease || RULES.POLICY.unknown_lease;
+      return r.count_as_lease ? ["Count as lease payment", `Rule unknown_lease. ${r.why}`] : null;
     }
     if (k === "validation") {
       const r = pol.validation_failure;
@@ -1209,7 +1328,7 @@
     add("profit_backed", "Profit backed by cash", grade(pb, Q.profit_backed.pass, Q.profit_backed.flag, true),
       isNum(pb) ? `${pb.toFixed(2)}x` : "–", `Cumulative operating cash flow after lease payments / cumulative profit, ${Y[0]}–${y1}.`);
 
-    const yp = Y[Y.length - 2];
+    const yp = yearBefore(Y, y1);
     const avgTA = yp ? (g("total_assets", y1) + g("total_assets", yp)) / 2 : NaN;
     const accr = (g("profit_after_tax", y1) - g("cash_from_operations", y1)) / avgTA;
     add("accruals", "Accruals", grade(accr, Q.accruals.pass, Q.accruals.flag, false), isNum(accr) ? pct(accr) : "–",
@@ -1282,8 +1401,10 @@
    * usual face value while comprehensive income / EPS does (a common SME slip: EPS worked out on total comprehensive income).
    */
   function sharesFromEps(eps, pat, tci, capital, owners) {
-    const out = { shares: isNum(eps) && eps > 0 && isNum(pat) ? pat / eps : NaN, from: "profit / EPS" };
-    if (!(isNum(eps) && eps > 0 && isNum(capital) && capital > 0 && isNum(pat))) return out;
+    // a loss over a negative EPS gives the count just as a profit over a positive one does; opposite signs give nothing
+    const usable = isNum(eps) && isNum(pat) && eps !== 0 && pat / eps > 0;
+    const out = { shares: usable ? pat / eps : NaN, from: eps < 0 ? "loss / EPS" : "profit / EPS" };
+    if (!(usable && isNum(capital) && capital > 0)) return out;
     const fits = (n) => [10, 1, 2, 5, 100].find((fv) => Math.abs(n * fv - capital) <= 0.01 * capital);
     if (fits(pat / eps) !== undefined) return out;
     // consolidated EPS is on the owners' share of profit; an SME slip is EPS on total comprehensive income
@@ -1322,18 +1443,21 @@
       capex: (isNum(g("capex", y)) ? -g("capex", y) : g("d_capex_bs", y)) / g("revenue_from_operations", y),
       // invested capital after leases: equity + borrowings - cash and liquid investments
       capital: g("d_total_equity", y) + z("d_borrowings", y) - z("d_cash_and_liquid_investments", y) }));
-    const cagr = (n) => { const i = Y.length - 1 - n; return i >= 0 && hist[i].rev > 0 ? (rev / hist[i].rev) ** (1 / n) - 1 : NaN; };
+    const cagr = (n) => { const i = Y.length - 1 - n, span = i >= 0 ? yearNo(y1) - yearNo(Y[i]) : 0; return span > 0 && hist[i].rev > 0 ? (rev / hist[i].rev) ** (1 / span) - 1 : NaN; };
     f.cagrAll = cagr(Y.length - 1);
     f.cagr3 = cagr(Math.min(3, Y.length - 1));
     const last5 = hist.slice(-5), last3 = hist.slice(-3);
     f.marginHist = hist.map((h) => [h.y, h.m]);
-    f.history = hist.map((h, i) => ({ ...h, g: i && hist[i - 1].rev > 0 ? h.rev / hist[i - 1].rev - 1 : NaN }));
+    f.history = hist.map((h, i) => ({ ...h, g: i && hist[i - 1].rev > 0 ? (h.rev / hist[i - 1].rev) ** (1 / (yearNo(h.y) - yearNo(hist[i - 1].y))) - 1 : NaN })); // across a gap: the yearly rate
     // Median growth and margins, so that one unusual year (a slump or a boom) does not set the forecast.
     f.gMedian = qtile(f.history.map((h) => h.g), 0.5);
     const ms = last5.map((h) => h.m).filter(isNum);
     f.mMid = qtile(ms, 0.5); f.mLow = ms.length ? Math.min(...ms) : NaN; f.mHigh = qtile(ms, 0.75); f.mPeak = ms.length ? Math.max(...ms) : NaN;
     f.dep = mean(last3.map((h) => h.dep)); f.capex = mean(last3.map((h) => h.capex));
     if (!isNum(f.dep)) f.dep = 0;
+    // Revenue per ₹1 of invested capital. Growth has to be paid for: new sales need new capital at this ratio.
+    const V0 = VCFG(), turn = last5.map((h) => (h.rev > 0 && isNum(h.capital) ? (h.capital > 0 ? Math.min(V0.capital_cap, h.rev / h.capital) : V0.capital_cap) : NaN)).filter(isNum);
+    f.s2cMid = turn.length ? qtile(turn, 0.5) : V0.capital_default; f.s2cLow = turn.length ? Math.min(...turn) : V0.capital_default; f.s2cRead = turn.length > 0;
     f.capexFrom = P.rows.capex ? "cash flow" : P.rows.d_capex_bs ? "balance sheet" : "depreciation";
     if (!isNum(f.capex)) f.capex = f.dep; // no capex data: assume maintenance spending only
     f.nwc = (z("trade_receivables") + z("inventories") - ((z("trade_payables_msme") + z("trade_payables_others")) || z("trade_payables_total"))) / rev;
@@ -1342,6 +1466,20 @@
     f.roic = mean(last3.map((h) => (h.capital > 0 ? ((h.m - h.dep) * h.rev * (1 - taxRate)) / h.capital : NaN)));
     return f;
   }
+
+  /** Wording that only a lender's or an insurer's profit and loss account uses. */
+  function guessEntity(obs) {
+    const L = new Set(obs.filter((o) => o.stmt === "income_statement").map((o) => norm(o.label)));
+    const any = (re) => [...L].some((l) => re.test(l));
+    if (any(/^(?:net )?premiums? earned|^gross (?:written )?premium|^premium earned/)) return "insurer";
+    if (any(/^interest earned$|^impairment on financial instruments$|^provisions and contingencies$/)) return "bank";
+    return "corporate";
+  }
+  const NOT_DCF = {
+    bank: "Banks and lenders: a cash flow DCF does not suit them, because borrowing is their raw material. No value is shown. Compare price / book with return on equity instead.",
+    insurer: "Insurers: a cash flow DCF does not suit them. No value is shown. Use embedded value or distributable earnings instead.",
+    holding: "Holding companies: one blended DCF misleads, so no value is shown. Value each business on its own and add them up.",
+  };
 
   /** CAPM cost of equity and WACC. Market-value debt weight once a share price is known. */
   function costOfCapital(mk, f) {
@@ -1356,8 +1494,9 @@
 
   /** Default inputs: market references from rules.js, scenarios from the company's own history. */
   function valuationSetup(P, R, opts = {}) {
+    const guessed = opts.entity && opts.entity !== "corporate" ? opts.entity : null;
     const f = companyFacts(P), M = opts.market || RULES.MARKET, V = opts.valuation || VCFG();
-    const market = { price: null, price_date: "", low52: null, high52: null, entity: "corporate" };
+    const market = { price: null, price_date: "", low52: null, high52: null, entity: guessed || "corporate" };
     for (const k of ["rf", "erp", "beta", "credit_spread", "tax", "debt_weight", "nominal_gdp"]) market[k] = M[k].value;
     const cc = costOfCapital(market, f);
     // Near-term growth: the company's own record, leaning on long-run nominal GDP when the record is short (full weight from 5 years of changes).
@@ -1371,27 +1510,42 @@
       const mT = anchor + cut;
       const wacc = cc.wacc + d.wacc_shift;
       const gT = Math.min(d.terminal_growth, market.nominal_gdp, wacc - 0.02);
-      // New investment after year 10 keeps part of the return the company earns today above its cost of capital.
-      const spread = isNum(f.roic) ? Math.min(V.ronic_cap, d.ronic_share * Math.max(0, f.roic - wacc)) : d.ronic_spread;
       scen[k] = {
         label: d.label, prob: d.prob, g1: r4(clamp(gMid + d.growth_shift, -0.1, 0.3)), gT: r4(gT), mT: r4(mT),
-        dep: r4(f.dep), capex: r4(f.capex + (d.capex_shift > 0 ? Math.min(d.capex_shift, 0.25 * Math.abs(f.capex)) : d.capex_shift)), nwc: r4(f.nwc + d.nwc_shift),
-        ronicSpread: r4(spread), waccShift: d.wacc_shift,
+        dep: r4(f.dep), s2c: r4(d.capital === "low" ? f.s2cLow : f.s2cMid), nwc: r4(f.nwc + d.nwc_shift),
+        ronicSpread: d.ronic_spread, waccShift: d.wacc_shift,
       };
     }
-    return { facts: f, market, scen, peers: [], midYear: V.mid_year };
+    return setSpreads({ facts: f, market, scen, peers: [], midYear: V.mid_year, guessed, notes: [] });
   }
 
-  /** One scenario's 10-year DCF. s: {g1,gT,mT,dep,capex,nwc,ronic,wacc}; f: facts. */
+  /** New investment after year 10 keeps part of the return the company earns today above its cost of capital.
+   *  That cost moves with the share price and the market inputs, so this runs again whenever they change.
+   *  A figure the person typed (spreadSet) stays as it is. */
+  function setSpreads(setup) {
+    const f = setup.facts, V = VCFG(), base = costOfCapital(setup.market, f).wacc;
+    if (!isNum(f.roic)) return setup;
+    for (const [k, s] of Object.entries(setup.scen)) {
+      const d = V.scenarios[k];
+      if (d && !s.spreadSet) s.ronicSpread = r4(Math.min(V.ronic_cap, d.ronic_share * Math.max(0, f.roic - (base + s.waccShift))));
+    }
+    return setup;
+  }
+
+  /** One scenario's 10-year DCF. s: {g1,gT,mT,dep,s2c,nwc,ronic,wacc}; f: facts. */
   function dcfRun(s, f, tax, midYear = true) {
     const V = VCFG(), N = V.horizon_years, F = V.fade_from_year, Mn = V.margin_years;
     const out = { ok: true, errors: [], warnings: [], rows: [] };
     if (!(s.wacc > s.gT)) out.errors.push("Discount rate must be above terminal growth.");
     if (!(s.ronic > s.gT)) out.errors.push("Return on new capital must be above terminal growth.");
+    if (!(s.s2c > 0)) out.errors.push("Sales per ₹1 of new capital must be above zero.");
     if (!isNum(f.shares) || f.shares <= 0) out.errors.push("Share count unavailable (needs EPS).");
     if (out.errors.length) { out.ok = false; return out; }
     let prev = f.rev, sumPV = 0, last = null;
     const fy0 = +String(f.year).slice(2);
+    // Years 1-5: capex is upkeep (depreciation) plus the capital that the year's new sales need (new sales / s2c), less the
+    // part already spent on working capital.
+    let c5 = 0; // capex as a share of revenue in year 5, where the move to the steady level starts
     // from year 6 capex moves to the steady level the terminal value assumes: upkeep (depreciation) plus the new
     // investment that terminal growth needs at the return on new capital, net of working capital
     const capT = Math.max(0, s.dep + (s.gT / s.ronic) * (s.mT - s.dep) * (1 - tax) - (s.nwc * s.gT) / (1 + s.gT));
@@ -1399,7 +1553,9 @@
       const g = t <= F ? s.g1 : s.g1 + ((s.gT - s.g1) * (t - F)) / (N - F);
       const rev = prev * (1 + g), m = f.m0 + ((s.mT - f.m0) * Math.min(t, Mn)) / Mn;
       const ebitda = rev * m, dep = rev * s.dep, ebit = ebitda - dep, tx = Math.max(0, ebit) * tax, nopat = ebit - tx;
-      const capex = rev * (t <= F ? s.capex : s.capex + ((capT - s.capex) * (t - F)) / (N - F)), dnwc = (rev - prev) * s.nwc, fcff = nopat + dep - capex - dnwc;
+      const dnwc = (rev - prev) * s.nwc, capex = t <= F ? dep + Math.max(0, (rev - prev) / s.s2c - dnwc) : rev * (c5 + ((capT - c5) * (t - F)) / (N - F));
+      if (t === F) c5 = capex / rev;
+      const fcff = nopat + dep - capex - dnwc;
       const df = 1 / (1 + s.wacc) ** t, pv = fcff * df;
       sumPV += pv;
       last = { t, year: `FY${fy0 + t}`, g, rev, m, ebitda, dep, ebit, tax: tx, nopat, capex, dnwc, fcff, df, pv };
@@ -1410,8 +1566,8 @@
     const adj = midYear ? (1 + s.wacc) ** 0.5 : 1;
     const ev = (sumPV + pvTV) * adj, equityRaw = ev + f.netCash - f.nci, equity = Math.max(0, equityRaw); // limited liability: equity is never below zero
     if (equityRaw < 0) out.warnings.push("Debt is larger than the value of the business in this case, so equity is shown as zero.");
-    Object.assign(out, { capT, sumPV, tv, pvTV, ev, equityRaw, equity, perShare: equity / f.shares, tvShare: pvTV / (sumPV + pvTV),
-      exitMultiple: tv / last.ebitda, adj });
+    Object.assign(out, { capT, sumPV, tv, pvTV, ev, equityRaw, equity, perShare: equity / f.shares, tvShare: sumPV + pvTV > 0 ? pvTV / (sumPV + pvTV) : null, // neither figure means anything when the case is worth nothing
+      exitMultiple: tv > 0 && last.ebitda > 0 ? tv / last.ebitda : null, adj });
     if (out.tvShare > 0.85) out.warnings.push("Terminal value is over 85% of value.");
     return out;
   }
@@ -1425,28 +1581,33 @@
 
   /** Everything the Market and Valuation views, and the exports, show. */
   function runValuation(setup) {
+    setSpreads(setup); // the defaults follow the share price and market inputs (typed figures stay)
     const f = setup.facts, mk = setup.market, cc = costOfCapital(mk, f), price = isNum(mk.price) && mk.price > 0 ? mk.price : null;
-    const res = { cc, scen: {}, warnings: [], price };
+    const res = { cc, scen: {}, warnings: [...(setup.notes || [])], price, unsuitable: NOT_DCF[mk.entity] || null };
     const resolve = (k) => { const s = setup.scen[k], wacc = cc.wacc + s.waccShift; return { ...s, wacc, ronic: Math.max(wacc + s.ronicSpread, s.gT + 0.01) }; };
     for (const k of Object.keys(setup.scen)) {
-      const s = resolve(k), r = dcfRun(s, f, mk.tax, setup.midYear);
+      const s = resolve(k), r = res.unsuitable ? { ok: false, errors: [], warnings: [], rows: [] } : dcfRun(s, f, mk.tax, setup.midYear);
       r.inputs = s;
       if (price && r.ok) r.upside = r.perShare / price - 1;
+      if (res.unsuitable) { res.scen[k] = r; continue; }
       if (s.gT > mk.nominal_gdp) r.warnings.push("Terminal growth is above long-run nominal GDP.");
       if (s.gT >= mk.rf) r.warnings.push("Terminal growth is at or above the risk-free rate.");
       res.scen[k] = r;
     }
     const ok = Object.values(res.scen).every((r) => r.ok);
     const probs = Object.values(setup.scen).reduce((a, s) => a + s.prob, 0);
+    const badProb = Object.values(setup.scen).some((s) => !(s.prob >= 0));
     if (ok) {
-      res.weighted = Object.entries(res.scen).reduce((a, [k, r]) => a + r.perShare * setup.scen[k].prob, 0) / (probs || 1);
+      if (!badProb) res.weighted = Object.entries(res.scen).reduce((a, [k, r]) => a + r.perShare * setup.scen[k].prob, 0) / (probs || 1);
       const vals = Object.values(res.scen).map((r) => r.perShare);
       res.low = Math.min(...vals); res.high = Math.max(...vals);
-      if (price) res.weightedUpside = res.weighted / price - 1;
+      if (price && !badProb) res.weightedUpside = res.weighted / price - 1;
     }
-    if (Math.abs(probs - 1) > 0.001) res.warnings.push(`Probabilities add up to ${(probs * 100).toFixed(0)}%, not 100%.`);
+    if (res.unsuitable) { /* no cases, so no weights to check */ }
+    else if (badProb) res.warnings.push("A probability cannot be below 0%. Correct it to see the weighted value.");
+    else if (Math.abs(probs - 1) > 0.001) res.warnings.push(`Probabilities add up to ${(probs * 100).toFixed(0)}%, not 100%.`);
     if (ok && res.scen.best && res.scen.worst && res.scen.best.perShare < res.scen.worst.perShare)
-      res.warnings.push("Faster growth lowers the value here: margins are too thin to pay for the working capital and investment that growth needs.");
+      res.warnings.push("Faster growth lowers the value here: margins are too thin to pay for the capital that growth needs.");
     const base = res.scen.base;
     if (base && base.ok) {
       const b = base.inputs;
@@ -1462,26 +1623,30 @@
       const gs = [-0.04, -0.02, 0, 0.02, 0.04].map((d) => b.g1 + d), ms = [-2, -1, 0, 1, 2].map((k) => b.mT + k * mStep);
       res.sensGM = { rows: gs, cols: ms, grid: gs.map((g1) => ms.map((mT) => { const r = dcfRun({ ...b, g1, mT }, f, mk.tax, setup.midYear); return r.ok ? r.perShare : NaN; })) };
       if (price) {
+        // Finds where the value equals the price. If it never does, says which side the price is on.
         const solve = (fn, lo, hi) => {
-          let flo = fn(lo), fhi = fn(hi);
-          if (!isNum(flo) || !isNum(fhi) || flo * fhi > 0) return NaN;
-          for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2, fm = fn(mid); if (fm * flo <= 0) { hi = mid; fhi = fm; } else { lo = mid; flo = fm; } }
-          return (lo + hi) / 2;
+          const P = 36, xs = Array.from({ length: P + 1 }, (_, i) => lo + ((hi - lo) * i) / P), ys = xs.map(fn);
+          if (ys.some((y) => !isNum(y))) return [NaN, "none"];
+          const at = ys.findIndex((y, i) => i && y * ys[i - 1] <= 0);
+          if (at < 0) return [NaN, ys[0] > 0 ? "below" : "above"]; // below: worth more than the price everywhere in the range
+          let l = xs[at - 1], h = xs[at], fl = ys[at - 1];
+          for (let i = 0; i < 80; i++) { const mid = (l + h) / 2, fm = fn(mid); if (fm * fl <= 0) h = mid; else { l = mid; fl = fm; } }
+          return [(l + h) / 2, "found"];
         };
-        const at = (patch) => { const r = dcfRun({ ...b, ...patch }, f, mk.tax, setup.midYear); return r.ok ? r.perShare - price : NaN; };
-        res.impliedGrowth = solve((g1) => at({ g1 }), -0.1, 0.6);
-        res.impliedMargin = solve((mT) => at({ mT }), -0.2, 0.8);
+        const at = (patch) => { const r = dcfRun({ ...b, ...patch }, f, mk.tax, setup.midYear); return r.ok ? r.equityRaw / f.shares - price : NaN; };
+        [res.impliedGrowth, res.impliedGrowthStatus] = solve((g1) => at({ g1 }), -0.1, 0.6);
+        [res.impliedMargin, res.impliedMarginStatus] = solve((mT) => at({ mT }), -0.2, 0.8);
       }
     }
     // market multiples at today's price
     if (price) {
       const mcap = price * f.shares, evEx = mcap - f.cashLiquid + f.borrowings + f.nci, evInc = evEx + f.leases;
-      res.market = { mcap, evEx, evInc, pe: price / f.eps, evEbitdaPost: evInc / f.ebitda, evEbitdaPre: evEx / f.cashEbitda,
+      res.market = { mcap, evEx, evInc, pe: f.eps > 0 ? price / f.eps : NaN, evEbitdaPost: f.ebitda > 0 ? evInc / f.ebitda : NaN, evEbitdaPre: f.cashEbitda > 0 ? evEx / f.cashEbitda : NaN,
         pb: mcap / f.equity, fcfYield: f.fcfAfterLeases / mcap, divYield: f.dividends / mcap };
     }
     // peers
     const pr = (setup.peers || []).filter((p) => p && (isNum(p.ev_ebitda) || isNum(p.pe)));
-    const stat = (k) => { const v = pr.map((p) => p[k]).filter(isNum); return { n: v.length, q1: qtile(v, 0.25), med: qtile(v, 0.5), q3: qtile(v, 0.75), min: Math.min(...v), max: Math.max(...v) }; };
+    const stat = (k) => { const v = pr.map((p) => p[k]).filter((x) => isNum(x) && x > 0); /* a loss-making peer's multiple says nothing */ return { n: v.length, q1: qtile(v, 0.25), med: qtile(v, 0.5), q3: qtile(v, 0.75), min: Math.min(...v), max: Math.max(...v) }; };
     const peE = stat("pe"), evE = stat("ev_ebitda");
     const fromPE = (m) => m * f.eps, fromEV = (m) => (m * f.ebitda - f.leases - f.borrowings + f.cashLiquid - f.nci) / f.shares;
     res.peers = { pe: { ...peE, lo: fromPE(peE.q1), mid: fromPE(peE.med), hi: fromPE(peE.q3) }, ev: { ...evE, lo: fromEV(evE.q1), mid: fromEV(evE.med), hi: fromEV(evE.q3) } };
@@ -1496,11 +1661,10 @@
       ff.push({ key, label: `Peer ${name} (${wide ? (st.n === 1 ? "one peer" : "low–high, n=2") : `Q1–Q3, n=${st.n}`})`, lo: v(wide ? st.min : st.q1), hi: v(wide ? st.max : st.q3), marks: [["Median", v(st.med)]] });
     };
     band("pe", "P/E", peE, fromPE, f.eps > 0);
-    band("ev", "EV/EBITDA", evE, fromEV, f.ebitda > 0 && f.shares > 0);
+    band("ev", "EV/EBITDA", evE, fromEV, f.ebitda > 0 && f.shares > 0 && !["bank", "insurer"].includes(mk.entity));
     if (isNum(mk.low52) && isNum(mk.high52) && mk.high52 > 0) ff.push({ key: "52w", label: "52-week trading range", lo: Math.min(mk.low52, mk.high52), hi: Math.max(mk.low52, mk.high52), marks: [] });
     res.football = ff;
-    res.entityWarning = mk.entity && mk.entity !== "corporate"
-      ? { bank: "Banks and lenders: FCFF DCF is not appropriate. Use residual income or P/B against sustainable ROE.", insurer: "Insurers: use embedded value or distributable earnings, not FCFF DCF.", holding: "Holding companies: use sum-of-the-parts; a single blended DCF can mislead." }[mk.entity] : null;
+    res.entityWarning = res.unsuitable;
     return res;
   }
 
@@ -1535,21 +1699,24 @@
     for (const it of opts.items || [])
       if (it.kind === "conflict" && it.status !== "Pending" && it.status !== "Rejected" && /^Use /.test(it.decision || "")) prefer.set(`${it.meta.basis}|${it.meta.fy}|${it.meta.stmt}`, it.decision.slice(4));
     const { panels, sources, findings: rf } = buildPanel(obs, "crore", 1.0, { prefer });
-    const findings = [...rf, ...validate(panels)];
-    const baseItems = opts.items ? opts.items : buildReviewItems(panels, sources, findings);
+    const unknown = unknownLines(obs, sources, panels);
+    const findings = [...rf, ...validate(panels), ...unknown.findings];
+    const baseItems = opts.items ? opts.items : buildReviewItems(panels, sources, findings, unknown);
     const items = applyPolicy(baseItems, policy);
+    applyFoundLines(items, panels, sources);
     const ratiosBy = finalize(panels, items);
     const bases = Object.keys(panels).sort();
     const basis = bases.length ? usableBasis(items, panels) : null;
     const quality = basis ? qualityChecks(panels[basis], ratiosBy[basis], items, findings, opts.quality || RULES.QUALITY) : [];
-    const valuation = basis ? valuationSetup(panels[basis], ratiosBy[basis]) : null;
+    const valuation = basis ? valuationSetup(panels[basis], ratiosBy[basis], { entity: guessEntity(obs) }) : null;
+    if (valuation) valuation.notes = valuationNotes(basis, panels, findings, items, valuation);
     return { obs, issues, panels, sources, findings, items, basis, bases, ratios: ratiosBy, quality, valuation, policy };
   }
 
   /** Re-decide after the policy or a manual decision changes; manual decisions are kept. */
   function redecide(result, policy, opts = {}) {
-    // which file to trust changes the figures themselves, so those decisions rebuild the statements
-    if (result.items.some((i) => i.kind === "conflict")) {
+    // which file to trust, and what counts as debt, change the figures themselves, so those decisions rebuild the statements
+    if (result.items.some((i) => i.kind === "conflict" || COUNTED[i.kind])) {
       const items = applyPolicy(result.items, policy);
       return analyse(result.obs, result.issues, { policy, quality: opts.quality, items });
     }
@@ -1557,7 +1724,8 @@
     const ratiosBy = finalize(result.panels, items);
     const basis = usableBasis(items, result.panels);
     const quality = qualityChecks(result.panels[basis], ratiosBy[basis], items, result.findings, opts.quality || RULES.QUALITY);
-    const valuation = valuationSetup(result.panels[basis], ratiosBy[basis]);
+    const valuation = valuationSetup(result.panels[basis], ratiosBy[basis], { entity: guessEntity(result.obs) });
+    valuation.notes = valuationNotes(basis, result.panels, result.findings, items, valuation);
     return { ...result, items, basis, policy, quality, valuation, ratios: ratiosBy };
   }
 
@@ -1566,7 +1734,7 @@
     classifyPage, pageEntity, detectBasis, pageContext, splitLine, parseLines, detectPrimaryEntity, sameEntity, Mapper, norm, extractPages, cleanLabel, completePeriods, entKey,
     cleanScan, fixOcrToken, ocrLines, fixOcrDecimals, AUDIT_RE,
     buildPanel, validate, addDerived, ratios, buildReviewItems, applyPolicy, primaryBasis, qualityChecks,
-    companyFacts, costOfCapital, valuationSetup, dcfRun, runValuation, qtile, analyse, redecide, isNum,
+    companyFacts, guessEntity, unknownLines, yearNo, yearBefore, missingYears, costOfCapital, valuationSetup, setSpreads, dcfRun, runValuation, qtile, analyse, redecide, isNum,
   };
   root.ER = ER;
   if (typeof module !== "undefined" && module.exports) module.exports = ER;

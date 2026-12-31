@@ -26,14 +26,17 @@ class Portfolio extends Live {
       if (!(s.ronic > s.gT)) out.errors.push('Return on new capital must be above terminal growth.');
       if (!isNum(f.shares) || f.shares <= 0) out.errors.push('Share count unavailable (needs EPS).');
       if (out.errors.length) { out.ok = false; return out; }
-      let prev = f.rev, sumPV = 0, last = null;
+      let prev = f.rev, sumPV = 0, last = null, c5 = 0;
       // from year 6 capex moves to the steady level the terminal value assumes
       const capT = Math.max(0, s.dep + (s.gT / s.ronic) * (s.mT - s.dep) * (1 - tax) - (s.nwc * s.gT) / (1 + s.gT));
       for (let t = 1; t <= N; t++) {
         const g = t <= F ? s.g1 : s.g1 + ((s.gT - s.g1) * (t - F)) / (N - F);
         const rev = prev * (1 + g), m = f.m0 + ((s.mT - f.m0) * Math.min(t, Mn)) / Mn;
         const ebitda = rev * m, dep = rev * s.dep, ebit = ebitda - dep, tx = Math.max(0, ebit) * tax, nopat = ebit - tx;
-        const capex = rev * (t <= F ? s.capex : s.capex + ((capT - s.capex) * (t - F)) / (N - F)), dnwc = (rev - prev) * s.nwc, fcff = nopat + dep - capex - dnwc;
+        // years 1 to 5: upkeep plus the capital that new sales need, less the part already in working capital
+        const dnwc = (rev - prev) * s.nwc, capex = t <= F ? dep + Math.max(0, (rev - prev) / s.s2c - dnwc) : rev * (c5 + ((capT - c5) * (t - F)) / (N - F));
+        if (t === F) c5 = capex / rev;
+        const fcff = nopat + dep - capex - dnwc;
         const df = 1 / (1 + s.wacc) ** t, pv = fcff * df;
         sumPV += pv;
         last = { t, g, rev, m, ebitda, dep, ebit, tax: tx, nopat, capex, dnwc, fcff, df, pv };
@@ -63,7 +66,7 @@ class Portfolio extends Live {
       const probs = Object.values(setup.scen).reduce((a, s) => a + s.prob, 0);
       if (ok) res.weighted = Object.entries(res.scen).reduce((a, [k, r]) => a + r.perShare * setup.scen[k].prob, 0) / (probs || 1);
       if (ok && res.scen.best.perShare < res.scen.worst.perShare)
-        res.warnings.push('Faster growth lowers the value here: margins are too thin to pay for the working capital and investment that growth needs.');
+        res.warnings.push('Faster growth lowers the value here: margins are too thin to pay for the capital that growth needs.');
       const base = res.scen.base;
       if (base && base.ok) {
         const b = base.inputs;
@@ -89,9 +92,9 @@ class Portfolio extends Live {
     return { isNum, costOfCapital, dcfRun, runValuation };
   })();
   // What the visitor can set. Per case: growth, margin compared with today's, discount rate, terminal growth. Then the company, then a share price.
-  D0 = { dc: 'base', dn: { worst: [6, -3, 12.4, 4], base: [10, 0, 11.4, 5], best: [14, 3, 10.9, 5.5] },
-    df: ['1,000', '15', '4', '5', '5', '150', '50', '10'], dv: [1000, 15, 4, 5, 5, 150, 50, 10], dp: '180', dco: false, dho: false };
-  DF = [['Revenue', 0.01, 5e6, 'above 0'], ['EBITDA margin', -20, 70, 'from −20 to 70'], ['Depreciation', 0, 30, 'from 0 to 30'], ['Capex', 0, 50, 'from 0 to 50'],
+  D0 = { dc: 'base', dn: { worst: [6, -3, 12.1, 4], base: [10, 0, 11.1, 5], best: [14, 3, 10.6, 5.5] },
+    df: ['1,000', '15', '4', '2.5', '5', '150', '50', '10'], dv: [1000, 15, 4, 2.5, 5, 150, 50, 10], dp: '180', dco: false, dho: false };
+  DF = [['Revenue', 0.01, 5e6, 'above 0'], ['EBITDA margin', -20, 70, 'from −20 to 70'], ['Depreciation', 0, 30, 'from 0 to 30'], ['New sales per ₹1 of capital', 0.1, 20, 'from 0.1 to 20'],
     ['Working capital', -50, 100, 'from −50 to 100'], ['Cash', 0, 5e6, 'of 0 or more'], ['Debt', 0, 5e6, 'of 0 or more'], ['Shares', 0.001, 1e5, 'above 0']];
   DK = ['worst', 'base', 'best'];
   dNum(t) { const x = String(t).replace(/[,\s₹%]/g, '').replace('−', '-'); return /^-?(\d+\.?\d*|\.\d+)$/.test(x) ? +x : NaN; }
@@ -111,16 +114,16 @@ class Portfolio extends Live {
     if (this.dOk(i, n)) dv[i] = n;
     this.setState({ df, dv });
   }
-  // the tool's settings and case rules: 25/50/25 weights; the worst case spends more and earns only its cost of capital on new money
+  // the tool's settings and case rules: 25/50/25 weights; the worst case gets fewer sales from its capital and earns only its cost of capital on new money
   dSetup(s) {
-    const [rev, m0, dep, capex, nwc, cash, debt, shares] = s.dv, p = this.dNum(s.dp);
+    const [rev, m0, dep, s2c, nwc, cash, debt, shares] = s.dv, p = this.dNum(s.dp);
     const facts = { rev, m0: m0 / 100, shares, netCash: cash - debt, nci: 0, borrowings: debt };
-    const market = { rf: 0.065, erp: 0.055, beta: 1, credit_spread: 0.015, tax: 0.2517, debt_weight: 0.1, nominal_gdp: 0.1, price: p > 0 ? p : null };
+    const market = { rf: 0.065, erp: 0.0517, beta: 1, credit_spread: 0.015, tax: 0.2517, debt_weight: 0.1, nominal_gdp: 0.1, price: p > 0 ? p : null };
     const w0 = this.E.costOfCapital(market, facts).wacc, scen = {};
-    const rule = { worst: [0.25, Math.min(0.005, 0.0025 * capex), 0.01, 0], base: [0.5, 0, 0, 0.03], best: [0.25, 0, 0, 0.06] };
+    const rule = { worst: [0.25, 0.9, 0.01, 0], base: [0.5, 1, 0, 0.03], best: [0.25, 1, 0, 0.06] };
     for (const k of this.DK) {
       const n = s.dn[k], r = rule[k];
-      scen[k] = { prob: r[0], g1: n[0] / 100, mT: this.dMargin(s, k) / 100, gT: n[3] / 100, dep: dep / 100, capex: capex / 100 + r[1], nwc: nwc / 100 + r[2], ronicSpread: r[3], waccShift: n[2] / 100 - w0 };
+      scen[k] = { prob: r[0], g1: n[0] / 100, mT: this.dMargin(s, k) / 100, gT: n[3] / 100, dep: dep / 100, s2c: s2c * r[1], nwc: nwc / 100 + r[2], ronicSpread: r[3], waccShift: n[2] / 100 - w0 };
     }
     return { facts, market, scen, midYear: true };
   }
@@ -234,7 +237,7 @@ class Portfolio extends Live {
     }
   }
   componentWillUnmount() { if (this.fanEl && this.move) this.fanEl.removeEventListener('pointermove', this.move); this.io && this.io.disconnect(); this.ro && this.ro.disconnect(); }
-  CAPS = ['Six years of results, read straight from the PDFs.', '13 checks on earnings quality, each marked pass, watch or flag.', 'An 8-page report, an Excel model with 741 live formulas and a 14-slide deck.'];
+  CAPS = ['Six years of results, read straight from the PDFs.', '13 checks on earnings quality, each marked pass, watch or flag.', 'An 8-page report, an Excel model with 896 live formulas and a 14-slide deck.'];
   // line, year, ₹ crore, ₹ crore in full, page, own report?, printed line before / the figure / after
   FIGS = [["Revenue","FY2021","3,288","3,288.13","1,839",0,"Revenue from Operations 27 4,41,049","3,28,813",""],
     ["Revenue","FY2022","4,410","4,410.49","1,839",1,"Revenue from Operations 27","4,41,049","3,28,813"],

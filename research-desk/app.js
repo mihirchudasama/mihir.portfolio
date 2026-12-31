@@ -97,7 +97,8 @@
     state.screen = s;
     $("landing").hidden = s !== "landing";
     $("busy").hidden = s !== "busy";
-    for (const id of ["app", "co", "tabs", "foot"]) $(id).hidden = s !== "app";
+    for (const id of ["app", "co", "tabbar", "foot"]) $(id).hidden = s !== "app";
+    $("hero").hidden = s === "app";
     document.querySelector(".top").classList.toggle("app", s === "app");
     $("newBtn").hidden = s !== "app";
     $("backBtn").hidden = !(s === "landing" && state.result);
@@ -114,10 +115,10 @@
     ERX.setScale(result);
     Object.assign(state, meta);
     state.basis = result.basis;
-    if (state.demo && result.valuation) Object.assign(result.valuation.market, SAMPLE_PRICE);
+    if (state.demo && result.valuation) { Object.assign(result.valuation.market, SAMPLE_PRICE); ER.setSpreads(result.valuation); }
     state.valBase = result.valuation ? clone(result.valuation) : null;
     state.val = result.valuation ? clone(result.valuation) : null;
-    if (state.val) loadMarket(state.val);
+    if (state.val) { loadMarket(state.val); ER.setSpreads(state.val); }
     state.scen = "base";
     state.valEdited = false;
     try { if (state.demo) sessionStorage.setItem("erd.sample", "1"); else sessionStorage.removeItem("erd.sample"); } catch (e) { /* storage unavailable */ }
@@ -131,7 +132,7 @@
   async function loadSample(direct) {
     const btn = $("sample");
     btn.disabled = true;
-    if (direct === true) { setScreen("busy"); $("found").innerHTML = ""; $("busyTitle").textContent = "Opening the sample"; setProgress(0, "Five years of Blue Dart Express reports"); }
+    if (direct === true) { setScreen("busy"); $("found").innerHTML = ""; $("scanLine").textContent = "Blue Dart Express"; $("busyTitle").textContent = "Opening the sample"; setProgress(0, "Five years of Blue Dart Express reports"); }
     try {
       const inl = $("demoData"); // the one-file build carries the sample inside the page
       const d = inl ? JSON.parse(inl.textContent) : (await loadLocal("demo-bluedart.js"), window.ERD_SAMPLE);
@@ -221,6 +222,7 @@
     const back = state.screen;
     setScreen("busy");
     $("found").innerHTML = "";
+    $("scanLine").textContent = "Looking for the statements";
     $("busyTitle").textContent = files.length > 1 ? `Reading ${files.length} reports` : "Reading the report";
     setProgress(0, "Loading the PDF reader…");
     const ctrl = new AbortController();
@@ -335,6 +337,7 @@
     const p = Math.round(f * 100);
     $("pct").textContent = `${p}%`;
     $("barFill").style.width = `${p}%`;
+    $("busy").style.setProperty("--p", Math.min(1, f).toFixed(3)); // the marker moves down the page
     $("progText").textContent = text;
   }
   function addFound(last) {
@@ -342,14 +345,22 @@
     const basis = t.includes("consolidated") ? "Consolidated " : t.includes("standalone") ? "Standalone " : "";
     const el = document.createElement("span");
     el.className = "chip";
-    el.innerHTML = `<span>${esc(basis + (STMT[last.stmt] || last.stmt).toLowerCase().replace(/^./, (c) => (basis ? c : c.toUpperCase())))}</span><b>page ${esc(last.page)}</b>`;
+    const what = basis + (STMT[last.stmt] || last.stmt).toLowerCase().replace(/^./, (c) => (basis ? c : c.toUpperCase()));
+    el.innerHTML = `<span>${esc(what)}</span><b>page ${esc(last.page)}</b>`;
+    $("scanLine").textContent = `${what}, page ${last.page}`;
     const box = $("found");
     box.prepend(el);
     while (box.children.length > 12) box.lastChild.remove();
   }
 
   // ------------------------------------------------------------ charts (SVG at container width)
-  const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)"];
+  // Lines: blue, light blue, ink. Bars: the light bar is the whole, the blue bar in front is the part that is left of it.
+  const LINES = { 1: ["var(--s1)"], 2: ["var(--s1)", "var(--s3)"], 3: ["var(--s1)", "#6594f4", "var(--s3)"] }, BARS = ["var(--s2)", "var(--s1)"];
+  /** A bar with rounded corners at its far end only. */
+  const barPath = (x, y0, y1, w) => {
+    const h = Math.abs(y1 - y0), r = Math.min(7, w / 3, h), d = y1 < y0 ? -1 : 1;
+    return `M${x},${y0}V${y1 - d * r}q0,${d * r} ${r},${d * r}h${w - 2 * r}q${r},0 ${r},${-d * r}V${y0}z`;
+  };
   function niceTicks(lo, hi, n = 4) {
     if (lo === hi) hi = lo + 1;
     const step0 = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(step0));
@@ -359,7 +370,7 @@
     return out;
   }
   function chart(host, spec) {
-    const SER = spec.colors || SERIES;
+    const SER = spec.colors || (spec.type === "bar" ? BARS : LINES[spec.series.length] || LINES[3]);
     const legend = spec.series.length > 1 ? `<div class="legend">${spec.series.map((s, i) => `<span><i style="background:${SER[i]}"></i>${esc(s.name)}</span>`).join("")}</div>` : "";
     host.innerHTML = `<h3>${esc(spec.title)}</h3>${legend}<div class="plot"></div><div class="tip"></div>`;
     const plot = host.querySelector(".plot"), tip = host.querySelector(".tip");
@@ -367,38 +378,46 @@
     let geo = null;
     const draw = () => {
       const W = Math.max(240, plot.clientWidth || 600), H = Math.round(Math.min(spec.height || 220, Math.max(180, W * (spec.ratio || 0.6))));
-      const padL = 50, padR = spec.type === "line" ? 60 : 2, padT = 8, padB = 26;
+      const direct = spec.type === "bar" && spec.labels && W / n >= 46; // room for a figure on every bar, so no scale is needed
       const vals = spec.series.flatMap((s) => s.values).filter(isNum);
+      const padL = direct ? 0 : 50, padR = spec.type === "line" ? 60 : direct ? 0 : 2, padT = direct ? 24 : 8, padB = direct && Math.min(...vals) < 0 ? 44 : 26;
       if (!vals.length) { plot.innerHTML = '<p class="muted small">Not enough data.</p>'; return; }
       const ticks = niceTicks(Math.min(0, ...vals), Math.max(0, ...vals));
-      const lo = ticks[0], hi = ticks[ticks.length - 1];
+      const lo = direct ? Math.min(0, ...vals) * 1.05 : ticks[0], hi = direct ? Math.max(0, ...vals) || 1 : ticks[ticks.length - 1];
       const y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
       const band = (W - padL - padR) / n;
-      let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(spec.title)}">`;
-      for (const t of ticks) s += `<line x1="${padL}" x2="${W - padR}" y1="${y(t)}" y2="${y(t)}" style="stroke:var(--line)"/><text x="${padL - 8}" y="${y(t) + 4}" text-anchor="end" font-size="14" style="fill:var(--mute)">${esc(spec.fmt(t, ticks.length > 1 ? ticks[1] - ticks[0] : 1))}</text>`;
-      if (lo < 0) s += `<line x1="${padL}" x2="${W - padR}" y1="${y(0)}" y2="${y(0)}" style="stroke:#8a94a6" stroke-width="2"/>`;
-      const every = band < 35 ? 2 : 1;
-      cats.forEach((c, i) => { if (i % every) return; s += `<text x="${padL + band * (i + 0.5)}" y="${H - 5}" text-anchor="middle" font-size="14" style="fill:var(--mute)">${esc(c.replace("FY20", "FY"))}</text>`; });
+      let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="${spec.pick ? "group" : "img"}" aria-label="${esc(spec.title)}">`;
+      if (!direct) for (const t of ticks) s += `<line x1="${padL}" x2="${W - padR}" y1="${y(t)}" y2="${y(t)}" style="stroke:var(--grid)"/><text x="${padL - 8}" y="${y(t) + 4}" text-anchor="end" font-size="14" style="fill:var(--mute)">${esc(spec.fmt(t, ticks.length > 1 ? ticks[1] - ticks[0] : 1))}</text>`;
+      if (lo < 0) s += `<line x1="${padL}" x2="${W - padR}" y1="${y(0)}" y2="${y(0)}" style="stroke:#93a0b8" stroke-width="2"/>`;
+      const every = band < 40 ? 2 : 1;
+      cats.forEach((c, i) => { if ((n - 1 - i) % every) return; s += `<text x="${padL + band * (i + 0.5)}" y="${H - 5}" text-anchor="middle" font-size="14" style="fill:var(--mute)">${esc(c.replace("FY20", "FY"))}</text>`; });
       if (spec.type === "bar") {
-        const k = spec.series.length, inner = band * 0.72, bw = inner / k;
-        spec.series.forEach((ser, j) => ser.values.forEach((v, i) => {
-          if (!isNum(v)) return;
-          const x = padL + band * i + (band - inner) / 2 + j * bw + 1, w = bw - 2, y0 = y(0), y1 = y(v);
-          s += `<rect x="${x}" y="${Math.min(y0, y1)}" width="${w}" height="${Math.max(0.5, Math.abs(y1 - y0))}" style="fill:${SER[j]}"/>`;
-        }));
+        // the blue bar stands in front of the light one: how much of the whole is left
+        const w = Math.min(band * 0.76, 92), y0 = y(0);
+        cats.forEach((c, i) => {
+          const x = padL + band * i + (band - w) / 2;
+          spec.series.map((ser, j) => [ser.values[i], j]).filter(([v]) => isNum(v)).sort((p, q) => Math.abs(q[0]) - Math.abs(p[0])).forEach(([v, j], k) => {
+            const y1 = y(v), tall = Math.abs(y1 - y0), key = spec.pick && spec.pick[j];
+            s += `<path d="${barPath(x, y0, Math.abs(y1 - y0) < 0.5 ? y0 - 0.5 : y1, w)}" style="fill:${SER[j]}${key || !spec.pick ? "" : ";pointer-events:none"}"${key ? ` class="pk" tabindex="0" role="button" data-m="${esc(key)}" data-y="${esc(c)}" aria-label="${esc(`${spec.series[j].name}, ${c}: ${spec.fmt(v)}. See its page`)}"` : ""}/>`;
+            if (!direct) return;
+            const t = ERX.F.num(v);
+            if (!k || (v < 0 && y1 > y0 && spec.series.every((q, m) => m === j || !(q.values[i] < 0)))) s += `<text x="${x + w / 2}" y="${v < 0 ? y1 + 18 : y1 - 8}" text-anchor="middle" font-size="${band < 54 ? 13 : 15}" font-weight="600" style="fill:var(--ink)">${esc(t)}</text>`;
+            else if (tall > 19 && t.length * 8.2 < w) s += `<text x="${x + w / 2}" y="${v < 0 ? y1 - 7 : y1 + (tall > 24 ? 18 : 15)}" text-anchor="middle" font-size="${band < 54 ? 13 : 15}" font-weight="600" style="fill:${j ? "#fff" : "var(--ink)"};pointer-events:none">${esc(t)}</text>`;
+          });
+        });
       } else {
         const ends = [];
         spec.series.forEach((ser, j) => {
           let d = "";
           ser.values.forEach((v, i) => { if (isNum(v)) d += `${d ? "L" : "M"}${padL + band * (i + 0.5)},${y(v)}`; });
           s += `<path d="${d}" fill="none" style="stroke:${SER[j]}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
-          ser.values.forEach((v, i) => { if (isNum(v)) s += `<circle cx="${padL + band * (i + 0.5)}" cy="${y(v)}" r="4.5" style="fill:${SER[j]};stroke:var(--card)" stroke-width="2"/>`; });
+          ser.values.forEach((v, i) => { if (isNum(v)) s += `<circle cx="${padL + band * (i + 0.5)}" cy="${y(v)}" r="4.5" style="fill:${SER[j]};stroke:var(--mist)" stroke-width="2"/>`; });
           const li = ser.values.map(isNum).lastIndexOf(true);
           if (li >= 0) ends.push({ y: y(ser.values[li]), x: padL + band * (li + 0.5), t: spec.fmt(ser.values[li]), j });
         });
         ends.sort((a, b) => a.y - b.y);
         for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 17) ends[i].y = ends[i - 1].y + 17;
-        for (const e of ends) s += `<text x="${e.x + 10}" y="${e.y + 5}" font-size="15" font-weight="700" style="fill:var(--ink)">${esc(e.t)}</text>`;
+        for (const e of ends) s += `<text x="${e.x + 10}" y="${e.y + 5}" font-size="15" font-weight="600" style="fill:var(--ink)">${esc(e.t)}</text>`;
         s += `<line class="xh" x1="0" x2="0" y1="${padT}" y2="${H - padB}" style="stroke:var(--mute);display:none" stroke-dasharray="3 3"/>`;
       }
       plot.innerHTML = s + "</svg>";
@@ -408,12 +427,17 @@
       if (!geo) return;
       const r = plot.getBoundingClientRect(), i = Math.floor((e.clientX - r.left - geo.padL) / geo.band), xh = plot.querySelector(".xh");
       if (i < 0 || i >= n) { tip.style.display = "none"; if (xh) xh.style.display = "none"; return; }
-      tip.innerHTML = `<b>${esc(cats[i])}</b>` + spec.series.map((sr, j) => `<br><i style="background:${SER[j]};box-shadow:0 0 0 1px #fff"></i>${esc(sr.name)}: ${esc(spec.fmt(sr.values[i]))}`).join("");
+      tip.innerHTML = `<b>${esc(cats[i])}</b>` + spec.series.map((sr, j) => `<br><i style="background:${SER[j] === "var(--s3)" ? "#fff" : SER[j]}"></i>${esc(sr.name)}: ${esc(spec.fmt(sr.values[i]))}`).join("") + (spec.pick ? "<small>Pick the bar to see its page</small>" : "");
       tip.style.display = "block";
       tip.style.left = `${Math.min(Math.max(0, geo.padL + geo.band * (i + 0.5) - tip.offsetWidth / 2 + plot.offsetLeft), plot.offsetLeft + geo.W - tip.offsetWidth)}px`;
       tip.style.top = `${plot.offsetTop - tip.offsetHeight + 4}px`;
       if (xh) { const cx = geo.padL + geo.band * (i + 0.5); xh.setAttribute("x1", cx); xh.setAttribute("x2", cx); xh.style.display = ""; }
     };
+    if (spec.pick) {
+      const go = (e) => { const b = e.target.closest && e.target.closest(".pk"); if (b) { e.preventDefault(); openSource(b.dataset.m, b.dataset.y, b); } };
+      plot.onclick = go;
+      plot.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") go(e); };
+    }
     plot.onpointerleave = () => { tip.style.display = "none"; const xh = plot.querySelector(".xh"); if (xh) xh.style.display = "none"; };
     draw();
     if (host._ro) host._ro.disconnect();
@@ -426,13 +450,12 @@
   const fmtCr = (v, st) => (st ? axNum(v, st) : isNum(v) ? ERX.F.rsCr(v) : "–");
   const fmtPct = (v, st) => (isNum(v) ? `${(v * 100).toFixed(st ? stepDp(st * 100) : 1)}%` : "–");
 
-  function spark(values, color) {
-    const v = values.filter(isNum);
+  /** One small bar a year, the latest in yellow, as on the website. */
+  function spark(values, onBlue) {
+    const v = values.filter(isNum), n = values.length;
     if (v.length < 2) return "";
-    const lo = Math.min(...v), hi = Math.max(...v), w = 96, h = 36;
-    const pts = values.map((x, i) => (isNum(x) ? [(i / (values.length - 1)) * w, h - ((x - lo) / (hi - lo || 1)) * h] : null)).filter(Boolean);
-    const last = pts[pts.length - 1];
-    return `<svg class="spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join("")}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${last[0]}" cy="${last[1]}" r="4" fill="${color}"/></svg>`;
+    const lo = Math.min(0, ...v), hi = Math.max(0, ...v), W = 96, H = 48, gap = 4, w = Math.min(13, (W - gap * (n - 1)) / n), y = (x) => (1 - (x - lo) / (hi - lo || 1)) * H, x0 = W - n * (w + gap) + gap;
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">${values.map((x, i) => (isNum(x) ? `<rect x="${(x0 + i * (w + gap)).toFixed(1)}" y="${Math.min(y(0), y(x)).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(2, Math.abs(y(x) - y(0))).toFixed(1)}" rx="3" fill="${i === n - 1 ? "#ffd35c" : onBlue ? "rgba(255,255,255,.36)" : "#a9c3fa"}"/>` : "")).join("")}</svg>`;
   }
 
   // ------------------------------------------------------------ result helpers
@@ -495,14 +518,14 @@
       { l: "Return on equity", v: rv(c, "ROE", y1), f: (x) => pc(x), d: delta(rv(c, "ROE", y1) - rv(c, "ROE", yp), true, `${(Math.abs(rv(c, "ROE", y1) - rv(c, "ROE", yp)) * 100).toFixed(1)} pp`), s: series(c, (y) => rv(c, "ROE", y)) },
       { l: "Net debt / EBITDA", v: rv(c, "Net debt incl. leases / EBITDA", y1), f: (x) => xx(x), d: delta(rv(c, "Net debt incl. leases / EBITDA", y1) - rv(c, "Net debt incl. leases / EBITDA", yp), false, `${Math.abs(rv(c, "Net debt incl. leases / EBITDA", y1) - rv(c, "Net debt incl. leases / EBITDA", yp)).toFixed(2)}x`, 0.005), s: series(c, (y) => rv(c, "Net debt incl. leases / EBITDA", y)) },
     ];
-    $("kpis").innerHTML = K.map((k, i) => `<div class="kpi"><div class="l">${esc(k.l)}</div><div class="v" id="kv${i}"></div>${k.d}${spark(k.s, i === 0 ? "#fff" : "var(--brand)")}</div>`).join("");
+    $("kpis").innerHTML = K.map((k, i) => `<div class="kpi"><div class="l">${esc(k.l)}</div><div class="v" id="kv${i}"></div>${k.d}${spark(k.s, i === 0)}</div>`).join("");
     K.forEach((k, i) => countUp($(`kv${i}`), k.v, k.f));
 
-    chart($("chMain"), { title: "Revenue and EBITDA, ₹ crore", type: "bar", cats: Y, height: 300, fmt: fmtCr,
+    chart($("chMain"), { title: "Revenue, and the EBITDA in it, ₹ crore", type: "bar", cats: Y, height: 330, fmt: fmtCr, labels: true, pick: ["revenue_from_operations", null],
       series: [{ name: "Revenue", values: Y.map((y) => gv(c, "revenue_from_operations", y)) }, { name: "EBITDA", values: Y.map((y) => gv(c, "d_ebitda", y)) }] });
     chart($("chMargins"), { title: "Margins", type: "line", cats: Y, fmt: fmtPct, series: ["EBITDA margin", "EBIT margin", "PAT margin"].map((nm) => ({ name: nm.replace(" margin", ""), values: Y.map((y) => rv(c, nm, y)) })) });
     chart($("chReturns"), { title: "Returns", type: "line", cats: Y, fmt: fmtPct, series: [["ROE", "ROE"], ["ROCE (pre-tax)", "ROCE"]].map(([k, nm]) => ({ name: nm, values: Y.map((y) => rv(c, k, y)) })) });
-    chart($("chCash"), { title: "Cash flow, ₹ crore", type: "bar", cats: Y, fmt: fmtCr,
+    chart($("chCash"), { title: "Cash flow, ₹ crore", type: "bar", cats: Y, fmt: fmtCr, labels: true, pick: ["cash_from_operations", null],
       series: [{ name: "From operations", values: Y.map((y) => gv(c, "cash_from_operations", y)) }, { name: "Free, after leases", values: Y.map((y) => gv(c, "d_fcf_post_lease", y)) }] });
 
     const obs = ERX.observations(c);
@@ -559,8 +582,10 @@
     const split = (v) => { const m = /^(.*?)\s(\(.+\)|since .+)$/.exec(v); return m ? [m[1], m[2].replace(/^\(|\)$/g, "")] : [v, ""]; };
     $("qhead").textContent = `${qs.pass || 0} of ${total} checks pass`;
     $("qsub").textContent = `${[`${qs.watch || 0} to watch`, qs.flag ? `${qs.flag} flagged` : "none flagged", ...(qs.na ? [`${qs.na} without data`] : [])].join(", ")}. Open a line to see what it checks and why.`;
-    $("qgrid").innerHTML = [["flag", "Flag", "var(--bad)"], ["watch", "Watch", "var(--warn)"], ["pass", "Pass", "var(--brand)"], ["na", "No data", "var(--mute)"]].filter(([k]) => qs[k]).map(([k, word, col]) =>
-      `<div><h3 class="hd" style="background:${col}"><span>${word}</span><span>${qs[k]}</span></h3>${r.quality.filter((q) => q.status === k).map((q) => {
+    const ORDER = [["flag", "Flag"], ["watch", "Watch"], ["pass", "Pass"], ["na", "No data"]].filter(([k]) => qs[k]);
+    $("qdots").innerHTML = [...ORDER].reverse().map(([k]) => `<i class="${k}"></i>`.repeat(qs[k])).join("");
+    $("qgrid").innerHTML = ORDER.map(([k, word]) =>
+      `<div class="grp ${k}"><h3><span>${word}</span><span>${qs[k]}</span></h3>${r.quality.filter((q) => q.status === k).map((q) => {
         const [big, small] = split(String(q.value).replace(/^-/, "−"));
         return `<details class="ro"><summary><span>${esc(q.title)}</span><strong>${esc(big)}${small ? `<small>${esc(small)}</small>` : ""}</strong>${PLUS}</summary><div class="body"><p>${esc(q.detail)}</p><p>${esc(q.why)}</p></div></details>`;
       }).join("")}</div>`).join("");
@@ -623,7 +648,7 @@
     const s = state.val, m = s.market, M = ER.RULES.MARKET, f = s.facts, res = ER.runValuation(s), mm = res.market;
     const SHORT = { "Neutral default": "Default" };
     for (const k of MKEYS) { const el = $(`st-${k}`); if (!el) continue; const you = Math.abs(m[k] - M[k].value) > 1e-12; el.textContent = you ? "Yours" : SHORT[M[k].status] || M[k].status; el.className = `st${you ? " you" : ""}`; el.title = M[k].source; }
-    const T = [["Market cap", mm ? `₹${crc(mm.mcap)} cr` : "", ""], [`P/E, ${f.year}`, mm ? xx1(mm.pe) : "", `on ${f.epsFrom === "profit / shares" ? "profit per share" : "annual EPS"} ₹${isNum(f.eps) ? f.eps.toFixed(1) : "–"}`],
+    const T = [["Market cap", mm ? `₹${crc(mm.mcap)} cr` : "", ""], [`P/E, ${f.year}`, mm ? xx1(mm.pe) : "", `on ${f.epsFrom === "profit / shares" ? "profit per share" : "annual EPS"} ${isNum(f.eps) ? `${f.eps < 0 ? "−" : ""}₹${Math.abs(f.eps).toFixed(1)}` : "₹–"}`],
       ["EV / EBITDA", mm ? xx1(mm.evEbitdaPost) : "", "Ind AS 116"], ["EV / cash EBITDA", mm ? xx1(mm.evEbitdaPre) : "", "after lease payments"],
       ["Price / book", mm ? xx1(mm.pb) : "", ""], ["FCF yield", mm ? pc(mm.fcfYield) : "", mm ? `dividend ${pc(mm.divYield)}` : "after leases"]];
     $("mkTiles").innerHTML = T.map(([l, v, n]) => `<div class="mt${v ? "" : " empty"}"><span class="l">${esc(l)}</span><b${v.length > 10 ? ' class="long"' : ""}>${esc(v || "–")}</b><span class="n">${esc(n)}</span></div>`).join("")
@@ -631,8 +656,8 @@
     const cc = res.cc;
     $("mkWacc").innerHTML = `<div><b>${esc(pc(cc.ke, 2))}</b>Cost of equity</div><div><b>${esc(pc(cc.kdAT, 2))}</b>Debt, after tax</div><div><b>${esc(pc(cc.wD, 1))}</b>Debt weight${cc.weights === "market" ? ", market" : ""}</div><div class="big"><b>${esc(pc(cc.wacc, 2))}</b>WACC</div>`;
     const b = s.scen.base;
-    $("mkImplied").innerHTML = res.price
-      ? `<div class="implied"><div><b>${esc(isNum(res.impliedGrowth) ? pc(res.impliedGrowth) : "> 60%")}</b>revenue growth a year for five years<span>The base case has ${esc(pc(b.g1))}</span></div><div><b>${esc(isNum(res.impliedMargin) ? pc(res.impliedMargin) : "–")}</b>or this cash EBITDA margin by year 5<span>The base case has ${esc(pc(b.mT))}</span></div></div>`
+    $("mkImplied").innerHTML = res.unsuitable ? '<p class="muted">No value is worked out for this type of company, so there is nothing to compare the price with.</p>' : res.price
+      ? `<div class="implied"><div><b>${esc(ERX.implied(res).growth)}</b>revenue growth a year for five years<span>The base case has ${esc(pc(b.g1))}</span></div><div><b>${esc(ERX.implied(res).margin)}</b>or this cash EBITDA margin by year 5<span>The base case has ${esc(pc(b.mT))}</span></div></div>`
       : `<p class="muted">Type a share price above to see the growth it needs.</p>`;
     const pe = res.peers.pe, ev = res.peers.ev;
     $("mkPeerStats").innerHTML = pe.n || ev.n
@@ -640,52 +665,53 @@
       : `<p class="muted small" style="padding-top:12px">Add peers' P/E or EV/EBITDA to see them on the valuation range. Three or more give a fairer middle range.</p>`;
     $("entityWarn").innerHTML = res.entityWarning ? `<div class="warnbox">${ic("alert")}<span>${esc(res.entityWarning)}</span></div>` : "";
   }
-  function marketChanged() { saveMarket(); renderMarketDyn(); rendered.delete("valuation"); rendered.delete("overview"); }
+  function marketChanged() { ER.setSpreads(state.val); saveMarket(); renderMarketDyn(); rendered.delete("valuation"); rendered.delete("overview"); }
 
   // ---------------- valuation
   const AROWS = [["prob", "Probability", 5], ["g1", "Growth, years 1–5", 0.5], ["gT", "Terminal growth", 0.25], ["mT", "Cash EBITDA margin, year 5", 0.5],
-    ["capex", "Capex, % of revenue", 0.25], ["nwc", "Working capital, % of revenue change", 0.5], ["dep", "Depreciation, % of revenue", 0.25],
+    ["s2c", "New sales per ₹1 of new capital, ₹", 0.25], ["nwc", "Working capital, % of revenue change", 0.5], ["dep", "Depreciation, % of revenue", 0.25],
     ["waccShift", "WACC adjustment", 0.25], ["ronicSpread", "Return on new capital above WACC", 0.5]];
   function renderValuation() {
     const s = state.val;
     if (!s) { $("valHero").innerHTML = '<p class="muted">Not enough data for a valuation.</p>'; return; }
     const keys = Object.keys(s.scen);
-    $("valAssume").innerHTML = `<thead><tr><th>All in %</th>${keys.map((k) => `<th data-sk="${esc(k)}">${esc(s.scen[k].label)}</th>`).join("")}</tr></thead><tbody>${AROWS.map(([p, label, step]) =>
-      `<tr><td>${esc(label)}</td>${keys.map((k) => `<td><input class="ain" type="number" inputmode="decimal" step="${step}" data-sk="${k}" data-sp="${p}" value="${esc(+(s.scen[k][p] * 100).toFixed(2))}" aria-label="${esc(label)}, ${esc(s.scen[k].label)} case, percent"></td>`).join("")}</tr>`).join("")}</tbody>`;
+    $("valAssume").innerHTML = `<thead><tr><th>In %, unless marked</th>${keys.map((k) => `<th data-sk="${esc(k)}">${esc(s.scen[k].label)}</th>`).join("")}</tr></thead><tbody>${AROWS.map(([p, label, step]) =>
+      `<tr><td>${esc(label)}</td>${keys.map((k) => `<td><input class="ain" type="number" inputmode="decimal" step="${step}" data-sk="${k}" data-sp="${p}" value="${esc(+(s.scen[k][p] * (p === "s2c" ? 1 : 100)).toFixed(2))}" aria-label="${esc(label)}, ${esc(s.scen[k].label)} case${p === "s2c" ? "" : ", percent"}"></td>`).join("")}</tr>`).join("")}</tbody>`;
     renderValDyn();
   }
   function heatTable(el, sp, mid, rowHead, colHead) {
-    const shade = (t) => (t > 0.3 ? "#b4c6e6" : t > 0.1 ? "#cfdbf0" : t > 0.03 ? "#e3eaf6" : t > -0.03 ? "#eef2f9" : "#fff"); // deeper blue = higher value
-    el.innerHTML = `<thead><tr><th><span>${esc(rowHead)} ↓</span> <span>${esc(colHead)} →</span></th>${sp.cols.map((v) => `<th>${esc(pc(v))}</th>`).join("")}</tr></thead><tbody>${sp.rows.map((rv0, i) => `<tr><th>${esc(pc(rv0))}</th>${sp.grid[i].map((v, j) => {
+    const shade = (t) => (t > 0.3 ? "#bdd0fb" : t > 0.1 ? "#dfe9ff" : t > 0.03 ? "#ebf1ff" : t > -0.03 ? "#f3f6fb" : "#fff"); // deeper blue = higher value
+    el.innerHTML = `<thead><tr><th rowspan="2">${esc(rowHead)}</th><th colspan="${sp.cols.length}">${esc(colHead)}</th></tr><tr>${sp.cols.map((v) => `<th>${esc(pc(v))}</th>`).join("")}</tr></thead><tbody>${sp.rows.map((rv0, i) => `<tr><th>${esc(pc(rv0))}</th>${sp.grid[i].map((v, j) => {
       if (!isNum(v)) return "<td>–</td>";
       const base = i === 2 && j === 2;
-      return `<td style="background:${base ? "var(--brand);color:#fff" : shade(mid > 0 ? v / mid - 1 : 0)}">₹${esc(cr(v))}</td>`;
+      return `<td style="background:${base ? "var(--blue);color:#fff" : shade(mid > 0 ? v / mid - 1 : 0)}">₹${esc(cr(v))}</td>`;
     }).join("")}</tr>`).join("")}</tbody>`;
   }
   function football(host, rows, price) {
     const draw = () => {
-      const W = Math.max(280, host.clientWidth || 700), narrow = W < 620, lab = narrow ? 0 : 250, rowH = narrow ? 64 : 52, top = price ? 36 : 14;
+      const W = Math.max(280, host.clientWidth || 700), narrow = W < 620, lab = narrow ? 0 : 250, rowH = narrow ? 76 : 52, top = price ? 36 : 14;
       const vals = rows.flatMap((x) => [x.lo, x.hi, ...(x.marks || []).map((mm) => mm[1])]).concat(price ? [price] : []).filter(isNum);
       if (!vals.length) { host.innerHTML = '<p class="muted small">Not enough data.</p>'; return; }
       const ticks = niceTicks(Math.max(0, Math.min(...vals) * 0.9), Math.max(...vals) * 1.06, narrow ? 3 : 5);
-      const lo = ticks[0], hi = ticks[ticks.length - 1], padR = 64, x0 = lab + 54, sx = (v) => x0 + ((v - lo) / (hi - lo)) * (W - x0 - padR);
+      const lo = ticks[0], hi = ticks[ticks.length - 1], padR = narrow ? 12 : 64, x0 = narrow ? 12 : lab + 54, sx = (v) => x0 + ((v - lo) / (hi - lo)) * (W - x0 - padR);
       const H = top + rows.length * rowH + 30;
-      const col = { dcf: "var(--s1)", sens: "var(--s2)", pe: "var(--s3)", ev: "#8db0f0", "52w": "#8a94a6" };
+      const col = { dcf: "var(--s1)", sens: "var(--s2)", pe: "var(--s3)", ev: "#6594f4", "52w": "#93a0b8" };
       let g = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Valuation range in rupees per share">`, names = "";
-      for (const t of ticks) g += `<line x1="${sx(t)}" x2="${sx(t)}" y1="${top - 6}" y2="${H - 26}" style="stroke:var(--line)"/><text x="${sx(t)}" y="${H - 8}" text-anchor="middle" font-size="14" style="fill:var(--mute)">₹${esc(cr(t))}</text>`;
+      if (narrow) rows.forEach((x, i) => { const cy = top + i * rowH + rowH / 2 + 14; g += `<rect x="${x0}" y="${cy - 13}" width="${W - x0 - padR}" height="26" rx="9" style="fill:#fff"/>`; });
+      for (const t of ticks) g += narrow ? `<text x="${sx(t)}" y="${H - 8}" text-anchor="${t === lo ? "start" : t === hi ? "end" : "middle"}" font-size="14" style="fill:var(--mute)">₹${esc(cr(t))}</text>` : `<line x1="${sx(t)}" x2="${sx(t)}" y1="${top - 6}" y2="${H - 26}" style="stroke:var(--grid)"/><text x="${sx(t)}" y="${H - 8}" text-anchor="middle" font-size="14" style="fill:var(--mute)">₹${esc(cr(t))}</text>`;
       rows.forEach((x, i) => {
-        const cy = top + i * rowH + rowH / 2 + (narrow ? 8 : 0);
-        names += narrow ? `<text class="hal" x="${x0 - 50}" y="${cy - 17}" font-size="15" style="fill:var(--ink)">${esc(x.label)}</text>` : `<text x="0" y="${cy + 6}" font-size="17" style="fill:var(--ink)">${esc(x.label)}</text>`;
+        const cy = top + i * rowH + rowH / 2 + (narrow ? 14 : 0), rng = isNum(x.lo) && isNum(x.hi) ? `₹${esc(cr(x.lo))} to ₹${esc(cr(x.hi))}` : "";
+        names += narrow ? `<text x="0" y="${cy - 23}" font-size="15" style="fill:var(--ink)">${esc(x.label.replace("Base DCF: WACC ±1pp, g ±0.5pp", "Base DCF, rates moved"))}</text><text x="${W}" y="${cy - 23}" text-anchor="end" font-size="15" font-weight="600" style="fill:var(--ink)">${rng}</text>` : `<text x="0" y="${cy + 6}" font-size="17" style="fill:var(--ink)">${esc(x.label)}</text>`;
         if (!isNum(x.lo) || !isNum(x.hi)) return;
-        g += `<rect class="ffb" data-i="${i}" x="${sx(x.lo)}" y="${cy - 13}" width="${Math.max(3, sx(x.hi) - sx(x.lo))}" height="26" style="fill:${col[x.key] || "var(--mute)"}"/>`;
-        names += `<text x="${sx(x.lo) - 6}" y="${cy + 4}" text-anchor="end" font-size="14" class="v hal" style="fill:var(--ink)">₹${esc(cr(x.lo))}</text><text x="${sx(x.hi) + 6}" y="${cy + 4}" font-size="14" class="v hal" style="fill:var(--ink)">₹${esc(cr(x.hi))}</text>`;
+        g += `<rect class="ffb" data-i="${i}" x="${sx(x.lo)}" y="${cy - 13}" width="${Math.max(3, sx(x.hi) - sx(x.lo))}" height="26" rx="${Math.min(9, Math.max(3, sx(x.hi) - sx(x.lo)) / 2)}" style="fill:${col[x.key] || "var(--mute)"}"/>`;
+        if (!narrow) names += `<text x="${sx(x.lo) - 6}" y="${cy + 4}" text-anchor="end" font-size="14" class="v hal" style="fill:var(--ink)">₹${esc(cr(x.lo))}</text><text x="${sx(x.hi) + 6}" y="${cy + 4}" font-size="14" class="v hal" style="fill:var(--ink)">₹${esc(cr(x.hi))}</text>`;
         for (const [nm, v] of x.marks || []) {
           if (!isNum(v)) continue;
-          g += nm === "Weighted" ? `<path d="M${sx(v)},${cy - 8}l8,8l-8,8l-8,-8z" style="fill:#fff;stroke:var(--brand)" stroke-width="2"><title>Weighted ₹${esc(cr(v))}</title></path>`
+          g += nm === "Weighted" ? `<circle cx="${sx(v)}" cy="${cy}" r="9" style="fill:var(--sun);stroke:var(--ink)" stroke-width="3"><title>Weighted ₹${esc(cr(v))}</title></circle>`
             : `<line x1="${sx(v)}" x2="${sx(v)}" y1="${cy - 13}" y2="${cy + 13}" style="stroke:#fff" stroke-width="3"><title>${esc(nm)} ₹${esc(cr(v))}</title></line>`;
         }
       });
-      if (price) g += `<line x1="${sx(price)}" x2="${sx(price)}" y1="${top - 8}" y2="${H - 26}" style="stroke:var(--ink)" stroke-width="2" stroke-dasharray="5 4"/><text x="${sx(price)}" y="${top - 14}" text-anchor="middle" font-size="15" font-weight="700" style="fill:var(--ink)">Price ₹${esc(cr(price))}</text>`;
+      if (price) g += (narrow ? rows.map((x, i) => { const cy = top + i * rowH + rowH / 2 + 14; return `<line x1="${sx(price)}" x2="${sx(price)}" y1="${cy - 17}" y2="${cy + 17}" style="stroke:var(--ink)" stroke-width="3"/>`; }).join("") : `<line x1="${sx(price)}" x2="${sx(price)}" y1="${top - 8}" y2="${H - 26}" style="stroke:var(--ink)" stroke-width="2" stroke-dasharray="5 4"/>`) + `<text x="${sx(price)}" y="${top - 14}" text-anchor="middle" font-size="15" font-weight="600" style="fill:var(--ink)">Price ₹${esc(cr(price))}</text>`;
       host.innerHTML = g + names + "</svg>";
     };
     draw();
@@ -725,6 +751,7 @@
     if (!keys.includes(state.scen)) state.scen = keys.includes("base") ? "base" : keys[0];
     const sel = state.scen, d = res.scen[sel];
     const warns = [...new Set(Object.values(res.scen).flatMap((x) => [...(x.errors || []), ...(x.warnings || [])]).concat(res.warnings || []))];
+    $("v-valuation").classList.toggle("nodcf", !!res.unsuitable); // nothing to show but the reason
     $("valWarn").innerHTML = [res.entityWarning, ...warns].filter(Boolean).map((w) => `<div class="warnbox">${ic("alert")}<span>${esc(w)}</span></div>`).join("");
     const up = (u) => (isNum(u) ? `<span class="delta ${u >= 0 ? "good" : "bad"}">${ic(u >= 0 ? "up" : "down")}${esc(pc(Math.abs(u), 0))}</span>` : "");
     $("valHero").innerHTML = keys.map((k) => { const x = res.scen[k], sc = s.scen[k];
@@ -734,21 +761,21 @@
     football($("ffChart"), res.football, res.price);
     $("lgPeers").hidden = !res.football.some((x) => x.key === "pe" || x.key === "ev");
     if (d && d.ok) {
-      chart($("chFcf"), { title: `Cash each year, and what it is worth today, ₹ crore`, type: "bar", cats: d.rows.map((x) => x.year), height: 460, ratio: 0.76, fmt: fmtCr,
-        series: [{ name: `Free cash flow, ${s.scen[sel].label.toLowerCase()} case`, values: d.rows.map((x) => x.fcff) }, { name: "Worth today", values: d.rows.map((x) => x.pv * d.adj) }], colors: ["var(--s2)", "var(--s1)"] });
+      chart($("chFcf"), { title: `Cash each year, and what it is worth today, ₹ crore`, type: "bar", cats: d.rows.map((x) => x.year), height: 570, ratio: 0.93, fmt: fmtCr, labels: true,
+        series: [{ name: `Free cash flow, ${s.scen[sel].label.toLowerCase()} case`, values: d.rows.map((x) => x.fcff) }, { name: "Worth today", values: d.rows.map((x) => x.pv * d.adj) }] });
       // from the value of the business to the value of a share; parts are rounded so that the line on screen adds up
       const f = s.facts, dp = ERX.F.crDp(), R = (v) => +(+v).toFixed(dp), eq = R(d.equityRaw), nc = R(f.netCash), mi = R(f.nci || 0), ten = R(d.sumPV * d.adj), late = R(eq - nc + mi - ten);
       const T = [["", ERX.F.num(ten), "Cash, years 1 to 10"], [late < 0 ? "−" : "+", ERX.F.num(Math.abs(late)), "Cash after year 10"], [nc < 0 ? "−" : "+", ERX.F.num(Math.abs(nc)), nc < 0 ? "Net debt" : "Net cash"],
         ...(mi ? [["−", ERX.F.num(mi), "Minority interest"]] : []), ["=", ERX.F.num(eq), "Equity, ₹ crore"], ["÷", f.shares >= 0.1 ? f.shares.toLocaleString("en-IN", { maximumFractionDigits: 3 }) : Math.round(f.shares * 1e7).toLocaleString("en-IN"), f.shares >= 0.1 ? "Shares, crore" : "Shares"], ["=", "₹" + cr(d.perShare), "One share"]];
       $("valEq").innerHTML = T.map(([o, n, l], i) => `<li${i === T.length - 1 ? ' class="r"' : ""}><span>${o}</span><strong>${esc(n)}</strong><p>${esc(l)}</p></li>`).join("");
       renderValWork(s, d, res);
-      $("valKv").textContent = `The business is worth ${ERX.F.rsCr(d.ev)}, and ${pc(d.tvShare, 0)} of that comes after year 10. Discount rate ${pc(d.inputs.wacc)}. Return on new capital ${pc(d.inputs.ronic)}${isNum(s.facts.roic) ? ` against ${pc(s.facts.roic)} earned today` : ""}. Exit multiple ${xx1(d.exitMultiple)} cash EBITDA.`
-        + (res.price && isNum(res.impliedGrowth) && isNum(res.impliedMargin) ? ` The price of ₹${cr(res.price)} needs ${pc(res.impliedGrowth)} growth a year for five years, or a ${pc(res.impliedMargin)} margin by year 5, with everything else as in the base case.` : "");
-    } else { $("chFcf").innerHTML = `<p class="err">${esc((d && d.errors || []).join(" ") || "This case cannot run.")}</p>`; $("valKv").textContent = ""; $("valEq").innerHTML = ""; $("valWork").innerHTML = ""; $("valHow").innerHTML = ""; }
+      $("valKv").textContent = `${!(d.ev > 0) ? "This case uses more cash than it makes, so the business is worth nothing." : `The business is worth ${ERX.F.rsCr(d.ev)}, ${d.sumPV < 0 ? "all of it from after year 10, because years 1 to 10 use cash" : `and ${pc(d.tvShare, 0)} of that comes after year 10`}.`} Discount rate ${pc(d.inputs.wacc)}. Return on new capital ${pc(d.inputs.ronic)}${isNum(s.facts.roic) ? ` against ${pc(s.facts.roic)} earned today` : ""}.${isNum(d.exitMultiple) ? ` Exit multiple ${xx1(d.exitMultiple)} cash EBITDA.` : ""}`
+        + (res.price && isNum(res.impliedGrowth) && isNum(res.impliedMargin) ? ` The price of ₹${cr(res.price)} needs ${pc(res.impliedGrowth)} growth a year for five years, or a ${pc(res.impliedMargin)} margin by year 5, with everything else as in the base case.` : res.price && res.unsuitable === null ? ` ${ERX.implied(res).line}` : "");
+    } else { $("chFcf").innerHTML = `<p class="err">${esc((d && d.errors || []).join(" ") || (res.unsuitable ? "No value is shown for this type of company." : "This case cannot run."))}</p>`; $("valKv").textContent = ""; $("valEq").innerHTML = ""; $("valWork").innerHTML = ""; $("valHow").innerHTML = ""; }
     const b = res.scen.base;
     if (res.sensWG && b && b.ok) {
-      heatTable($("sensWG"), res.sensWG, b.perShare, "WACC", "growth");
-      heatTable($("sensGM"), res.sensGM, b.perShare, "Growth", "margin");
+      heatTable($("sensWG"), res.sensWG, b.perShare, "Discount rate", "Terminal growth");
+      heatTable($("sensGM"), res.sensGM, b.perShare, "Growth a year", "Cash EBITDA margin by year 5");
     } else { $("sensWG").innerHTML = ""; $("sensGM").innerHTML = ""; }
   }
 
@@ -760,6 +787,8 @@
     ["Exceptional items", "policy.exceptional_items", [["recurring_if_years_in_window", "Recurring if in (years)", "int"], ["window_years", "…of last (years)", "int"], ["immaterial_pct_of_revenue", "Immaterial below (%)", "num"]]],
     ["Comparative-only years", "policy.comparative_only_year", [["accept", "Accept", "bool"]]],
     ["Restatements", "policy.restatement", [["tolerance_pct", "Accept below (%)", "num"]]],
+    ["Unfamiliar lines", "policy.unknown_debt", [["count_as_debt", "Count debt", "bool"]]],
+    ["Unfamiliar leases", "policy.unknown_lease", [["count_as_lease", "Count payments", "bool"]]],
     ["Failed tie-outs", "policy.validation_failure", [["materiality_pct", "Accept below (%)", "num"]]],
     ["Cash conversion", "quality.cash_conversion", [["pass", "Pass from (x)", "num"], ["flag", "Flag below (x)", "num"]]],
     ["Profit backed by cash", "quality.profit_backed", [["pass", "Pass from (x)", "num"], ["flag", "Flag below (x)", "num"]]],
@@ -820,6 +849,7 @@
     state.val = res.valuation ? clone(res.valuation) : null;
     if (state.val && keepM) { Object.assign(state.val.market, keepM.market); state.val.peers = keepM.peers; }
     if (state.val && keepS) state.val.scen = keepS;
+    if (state.val) ER.setSpreads(state.val);
     rendered.clear();
     renderView();
     if (open) $("rulesPanel").open = true;
@@ -867,12 +897,12 @@
     await loadScript(LIBS.pptx);
     return [`${stem()}_summary_deck.pptx`, await ERX.buildPptx(r, { ...o, PptxGenJS: window.PptxGenJS, JSZip: window.JSZip })];
   }
-  const bars = (x, y, w, hs, k = 3) => hs.map((h, i) => `<rect x="${x + i * w}" y="${y - h}" width="${w - k}" height="${h}" fill="${i === hs.length - 1 ? "#0a2a5e" : "#8fa6cc"}"/>`).join("");
-  const lines = (x, y, ws, gap = 9, col = "#c5ccd8", h = 3) => ws.map((w, i) => `<rect x="${x}" y="${y + i * gap}" width="${w}" height="${h}" fill="${col}"/>`).join("");
+  const bars = (x, y, w, hs, k = 4) => hs.map((h, i) => `<rect x="${x + i * w}" y="${y - h}" width="${w - k}" height="${h}" rx="2.5" fill="#a9c3fa"/><rect x="${x + i * w}" y="${y - h * 0.3}" width="${w - k}" height="${h * 0.3}" fill="#1f5be0"/>`).join("");
+  const lines = (x, y, ws, gap = 9, col = "#dfe5ef", h = 4) => ws.map((w, i) => `<rect x="${x}" y="${y + i * gap}" width="${w}" height="${h}" rx="2" fill="${col}"/>`).join("");
   const PV = {
-    xlsx: `<rect x="50" y="26" width="260" height="164" fill="#fff"/><rect x="50" y="26" width="260" height="20" fill="#0a2a5e"/>${[0, 1, 2, 3, 4, 5].map((r) => `<path d="M50 ${66 + r * 20}H310" stroke="#c5ccd8"/>${lines(60, 54 + r * 20, [[58, 44, 66, 38, 60, 50][r]], 9, "#8a94a6", 4)}${[0, 1, 2, 3].map((k) => `<rect x="${152 + k * 40}" y="${54 + r * 20}" width="${r % 3 ? 22 : 26}" height="4" fill="${r === 3 && k === 3 ? "#0a2a5e" : r % 2 ? "#8fa6cc" : "#4b5568"}"/>`).join("")}`).join("")}<path d="M140 46V166M180 46V166M220 46V166M260 46V166" stroke="#c5ccd8"/>${[0, 1, 2, 3].map((k) => `<path d="M${58 + k * 44} 170h36v10q0 4-4 4h-28q-4 0-4-4z" fill="${k ? "#dfe7f5" : "#0a2a5e"}"/>`).join("")}`,
-    pdf: `<g transform="translate(196 34)"><rect width="104" height="150" fill="#fff" stroke="#c5ccd8"/><rect width="104" height="12" fill="#0a2a5e"/>${lines(10, 26, [62], 9, "#0a2a5e", 5)}${lines(10, 42, [84, 80, 84, 50, 84, 78, 84, 62, 84, 70], 10)}</g><g transform="translate(70 22)"><rect width="118" height="172" fill="#fff" stroke="#c5ccd8"/><rect width="118" height="14" fill="#0a2a5e"/>${lines(12, 28, [74], 9, "#0a2a5e", 7)}${lines(12, 43, [92, 60], 8)}<path d="M12 116H106" stroke="#8a94a6"/>${bars(14, 116, 15.5, [24, 33, 38, 39, 42, 46])}${lines(12, 128, [94, 86, 94, 52], 10)}</g>`,
-    pptx: `<g transform="translate(150 24)"><rect width="164" height="92" fill="#0a2a5e"/>${lines(14, 34, [76, 52], 16, "#fff", 8)}${lines(106, 30, [44, 44, 44, 44], 11, "#5a74a3")}</g><g transform="translate(46 74)"><rect width="206" height="116" fill="#fff" stroke="#c5ccd8"/><rect width="206" height="15" fill="#0a2a5e"/><path d="M12 15V9q0-3 3-3h28q3 0 3 3v6z" fill="#fff"/>${lines(12, 27, [112], 9, "#0a2a5e", 7)}<path d="M12 102H132" stroke="#8a94a6"/>${bars(14, 102, 19.6, [26, 36, 42, 43, 47, 51], 4)}${[0, 1, 2].map((k) => `<path d="M148 ${44 + k * 22}H194" stroke="#0a2a5e" stroke-width="2"/>${lines(148, 50 + k * 22, [30], 9, "#0a2a5e", 6)}`).join("")}</g>`,
+    xlsx: `<rect x="36" y="22" width="288" height="172" rx="14" fill="#fff"/>${lines(56, 42, [96], 9, "#0c1a3a", 8)}${[0, 1, 2, 3, 4].map((r) => `<path d="M56 ${66 + r * 20}H304" stroke="#e9eef6"/>${lines(56, 74 + r * 20, [[62, 48, 70, 42, 58][r]], 9, "#93a0b8", 5)}${[0, 1, 2, 3].map((k) => `<rect x="${150 + k * 41}" y="${74 + r * 20}" width="28" height="5" rx="2.5" fill="${r % 2 ? "#0c1a3a" : "#1f5be0"}"/>`).join("")}`).join("")}<rect x="268" y="146" width="36" height="17" rx="5" fill="#ffd35c"/><rect x="273" y="152" width="26" height="5" rx="2.5" fill="#0c1a3a"/>${[0, 1, 2, 3].map((k) => `<rect x="${56 + k * 46}" y="172" width="40" height="12" rx="6" fill="${k ? "#f3f6fb" : "#0c1a3a"}"/>`).join("")}`,
+    pdf: `<g transform="translate(206 40) rotate(7)"><rect width="110" height="152" rx="7" fill="#fff"/>${lines(12, 16, [60], 9, "#0c1a3a", 6)}${lines(12, 34, [86, 80, 86, 52, 86, 78, 86, 62, 86, 70], 11)}</g><g transform="translate(66 18) rotate(-4)"><rect width="126" height="176" rx="8" fill="#fff"/>${lines(14, 18, [78], 9, "#0c1a3a", 8)}${lines(14, 34, [96, 62], 9)}<rect x="14" y="58" width="44" height="26" rx="6" fill="#1f5be0"/><rect x="63" y="58" width="49" height="26" rx="6" fill="#f3f6fb"/>${bars(14, 136, 16.6, [22, 30, 35, 36, 39, 43])}${lines(14, 148, [98, 88], 10)}</g>`,
+    pptx: `<g transform="translate(146 18)"><rect width="184" height="104" rx="10" fill="#0c1a3a"/>${lines(18, 22, [92, 64], 15, "#fff", 8)}<rect x="18" y="58" width="68" height="28" rx="7" fill="#ffd35c"/><rect x="92" y="58" width="74" height="28" rx="7" fill="rgba(255,255,255,.18)"/></g><g transform="translate(30 70)"><rect width="222" height="126" rx="10" fill="#fff"/>${lines(16, 16, [118], 9, "#0c1a3a", 8)}${bars(16, 110, 21, [30, 42, 49, 50, 55, 60], 5)}${[0, 1, 2].map((k) => `<rect x="152" y="${36 + k * 26}" width="54" height="21" rx="6" fill="${k ? "#f3f6fb" : "#dfe9ff"}"/><rect x="159" y="${44 + k * 26}" width="${[30, 24, 27][k]}" height="5" rx="2.5" fill="#0c1a3a"/>`).join("")}</g>`,
   };
   function renderExport() {
     const pend = state.result.items.filter((i) => i.status === "Pending").length;
@@ -881,7 +911,7 @@
     $("xgrid").innerHTML = [["xlsx", "Excel model", "Six sheets: summary, financials, ratios, live DCF, market and sources. Change an assumption and the value updates."],
       ["pdf", "PDF report", "Eight pages: summary, charts, quality checks, valuation range and the statements."],
       ["pptx", "PowerPoint deck", "Fourteen slides. Every chart and table is editable."]]
-      .map(([k, t, d]) => `<div class="x"><h3 class="hd">${esc(t)}</h3><svg class="pv" viewBox="0 0 360 216" aria-hidden="true">${PV[k]}</svg><p>${esc(d)}</p><button class="btn" type="button" data-x="${k}">Download</button></div>`).join("");
+      .map(([k, t, d]) => `<div class="x"><h3>${esc(t)}</h3><svg class="pv" viewBox="0 0 360 216" aria-hidden="true">${PV[k]}</svg><p>${esc(d)}</p><button class="btn" type="button" data-x="${k}">Download</button></div>`).join("");
     if (inClaude()) downloadsNS().then((dl) => { if (!dl) { $("xmsg").textContent = NO_DL; document.querySelectorAll("[data-x]").forEach((b) => (b.disabled = true)); } });
   }
   async function onExport(kind, btn) {
@@ -907,7 +937,7 @@
 
   // ------------------------------------------------------------ source drawer
   let fromCell = null;
-  async function openSource(metric, fy) {
+  async function openSource(metric, fy, from) {
     const r = state.result;
     const s = r.sources.find((x) => x.basis === state.basis && x.metric === metric && x.fy === fy);
     if (!s) return;
@@ -920,11 +950,13 @@
     let marked = false;
     const line = String(s.excerpt).split(/(\(?[−-]?\d[\d,]*(?:\.\d+)?\)?)/).map((t, i) => (i % 2 && !marked && Math.abs(num0(t) - Math.abs(s.value)) < 1e-9 ? ((marked = true), `<mark>${esc(t)}</mark>`) : esc(t))).join("");
     $("dwBody").innerHTML = `<p class="val">${esc(metric === "eps_basic_diluted" ? "₹" + s.v.toFixed(2) : metric === "shares_basic_nos" ? nIN0.format(s.v) + " shares" : "₹" + cr2(s.v) + " crore")}</p>
-      <p class="excerpt">${line}</p>
+      <div class="strip"><i style="width:44%"></i><i style="width:68%"></i><p class="excerpt">${line}</p><i style="width:62%"></i><i style="width:36%"></i></div>
       <p>Page ${esc(nIN0.format(s.page))}, ${own ? `in the ${esc(fy)} report` : "in the next year’s report, as the comparative figure"}. Printed ${esc(metric === "eps_basic_diluted" ? "in ₹ a share" : metric === "shares_basic_nos" ? "as a number of shares" : s.unit === "unknown" ? "in the report’s own unit" : `in ₹ ${s.unit}`)}.</p>
       ${restated ? `<p class="note">${esc(restated.message)}</p>` : ""}
-      <div id="dwPage">${doc ? '<p class="muted small">Drawing the page…</p>' : `<p class="muted small">Analyse the PDF itself to see the page here.</p>`}</div>`;
-    fromCell = $("stTable").querySelector(`button.cell[data-m="${metric}"][data-y="${fy}"]`);
+      <div id="dwPage">${doc ? '<p class="muted small">Drawing the page…</p>' : `<p class="muted small">Run the PDF itself to see the whole page here.</p>`}</div>`;
+    if (fromCell && fromCell.classList) fromCell.classList.remove("sel");
+    fromCell = from || $("stTable").querySelector(`button.cell[data-m="${metric}"][data-y="${fy}"]`);
+    if (fromCell) fromCell.classList.add("sel");
     $("drawer").hidden = false;
     $("dwClose").focus();
     if (doc && isNum(s.y)) drawPage(s, doc, state.zoom);
@@ -957,7 +989,7 @@
       box.scrollLeft = Math.max(0, Math.max(ax, bx) * k - box.clientWidth + 24);
     } catch (e) { host.innerHTML = `<p class="muted small">The page could not be drawn (${esc((e && e.message) || e)}).</p>`; }
   }
-  const closeDrawer = () => { $("drawer").hidden = true; if (fromCell && fromCell.isConnected) fromCell.focus({ preventScroll: true }); fromCell = null; };
+  const closeDrawer = () => { $("drawer").hidden = true; if (fromCell) fromCell.classList.remove("sel"); if (fromCell && fromCell.isConnected) fromCell.focus({ preventScroll: true }); fromCell = null; };
 
   // ------------------------------------------------------------ events and boot
   function route() {
@@ -1002,12 +1034,17 @@
       if (!k || !p || !state.val) return;
       const v = parseFloat(el.value);
       if (!isFinite(v)) return;
-      state.val.scen[k][p] = v / 100;
+      state.val.scen[k][p] = p === "s2c" ? v : v / 100;
+      if (p === "ronicSpread") state.val.scen[k].spreadSet = true; // a typed figure stays; the default follows the discount rate
+      else if (p === "waccShift" && !state.val.scen[k].spreadSet) {
+        ER.setSpreads(state.val);
+        $("valAssume").querySelector(`[data-sk="${k}"][data-sp=ronicSpread]`).value = +(state.val.scen[k].ronicSpread * 100).toFixed(2);
+      }
       state.valEdited = true;
       rendered.delete("overview");
       renderValDyn();
     };
-    $("valReset").onclick = () => { if (!state.valBase) return; state.val.scen = clone(state.valBase.scen); state.valEdited = false; rendered.delete("overview"); rerender("valuation"); };
+    $("valReset").onclick = () => { if (!state.valBase) return; state.val.scen = clone(state.valBase.scen); ER.setSpreads(state.val); state.valEdited = false; rendered.delete("overview"); rerender("valuation"); };
     $("v-market").oninput = (e) => {
       const el = e.target, s = state.val;
       if (!s) return;

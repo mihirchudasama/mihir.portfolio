@@ -13,12 +13,12 @@
   const isNum = ER.isNum;
 
   // ---------------------------------------------------------------- palette and formats
-  // the same navy, light blue and ruled greys as the page; S1-S3 are the chart series
-  const C = { INK: "111827", NAVY: "0A2A5E", LIFT: "24477F", ONRULE: "5A74A3", PALE: "DBE4F5", S1: "0A2A5E", S2: "8FA6CC", S3: "2F6FE0", GREY: "4B5568", LIGHT: "8A94A6", RULE: "C5CCD8", TINT: "E9EEF7", MID: "DFE7F5",
-    HI: "CFDBF0", OK: "0B6B45", WARN: "8A5300", BAD: "A52808" };
+  // the website's colours: ink for words, blue for what matters, yellow for the figure to look at; S1-S3 are the chart series
+  const C = { INK: "0C1A3A", BLUE: "1F5BE0", SKY: "DFE9FF", MIST: "F3F6FB", SUN: "FFD35C", CORAL: "FF8562", S1: "1F5BE0", S2: "A9C3FA", S3: "0C1A3A", LINE2: "6594F4", GREY: "53607C", LIGHT: "93A0B8", RULE: "DFE5EF",
+    OK: "0B6B45", WARN: "8A5300", BAD: "B3300F" };
   const SERIES = [C.S1, C.S2, C.S3];
   /** Shade for a value grid: the higher the value against the middle one, the deeper the blue. */
-  const shade = (v, mid) => { const t = mid > 0 ? v / mid - 1 : 0; return t > 0.3 ? "B4C6E6" : t > 0.1 ? "CFDBF0" : t > 0.03 ? "E3EAF6" : t > -0.03 ? "EEF2F9" : "FFFFFF"; };
+  const shade = (v, mid) => { const t = mid > 0 ? v / mid - 1 : 0; return t > 0.3 ? "BDD0FB" : t > 0.1 ? "DFE9FF" : t > 0.03 ? "EBF1FF" : t > -0.03 ? "F3F6FB" : "FFFFFF"; };
   const nIN0 = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
   const nIN1 = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const nIN2 = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -90,7 +90,7 @@
   function kpis(c) {
     const { y1, yp } = c;
     return [
-      [`Revenue ${y1}`, `₹${nCr.format(gv(c, "revenue_from_operations", y1))} cr`, `${signPct(rv(c, "Revenue growth", y1))} vs ${yp}`],
+      [`Revenue ${y1}`, `₹${nCr.format(gv(c, "revenue_from_operations", y1))} cr`, isNum(rv(c, "Revenue growth", y1)) || !yp ? `${signPct(rv(c, "Revenue growth", y1))} vs ${yp}` : `${ER.missingYears([yp, y1]).join(", ")} missing`],
       ["EBITDA margin", pc(rv(c, "EBITDA margin", y1)), `${signPp(rv(c, "EBITDA margin", y1) - rv(c, "EBITDA margin", yp))} vs ${yp}`],
       ["Return on equity", pc(rv(c, "ROE", y1)), `${signPp(rv(c, "ROE", y1) - rv(c, "ROE", yp))} vs ${yp}`],
       ["Net debt / EBITDA", xx(rv(c, "Net debt incl. leases / EBITDA", y1), 2), `incl. leases; ${xx(rv(c, "Net debt incl. leases / EBITDA", yp), 2)} in ${yp}`],
@@ -99,7 +99,7 @@
 
   function observations(c) {
     const { y0, y1, years } = c;
-    const n = +y1.slice(2) - +y0.slice(2);
+    const n = ER.yearNo(y1) - ER.yearNo(y0);
     const r0 = gv(c, "revenue_from_operations", y0), r1 = gv(c, "revenue_from_operations", y1);
     const cagr = r0 > 0 && n ? (r1 / r0) ** (1 / n) - 1 : NaN;
     const g = years.map((y) => [y, rv(c, "Revenue growth", y)]).filter(([, v]) => isNum(v));
@@ -163,7 +163,23 @@
   function valuationPack(result, setup) {
     const s = setup || result.valuation;
     if (!s || !s.facts) return null;
-    return { s, f: s.facts, mk: s.market, res: ER.runValuation(s), keys: Object.keys(s.scen) };
+    const res = ER.runValuation(s);
+    result.noDcf = res.unsuitable; // banks, insurers and holding companies: the files carry the reason instead of a value
+    if (res.unsuitable) return null;
+    return { s, f: s.facts, mk: s.market, res, keys: Object.keys(s.scen) };
+  }
+
+  /** What the share price implies. "above": no growth tried reaches the price. "below": even shrinking, the shares are worth more than the price. */
+  function implied(r) {
+    const g = r.impliedGrowthStatus, m = r.impliedMarginStatus, p = rs(r.price);
+    return {
+      growth: isNum(r.impliedGrowth) ? pc(r.impliedGrowth) : { above: "Over 60%", below: "Under −10%" }[g] || "–",
+      margin: isNum(r.impliedMargin) ? pc(r.impliedMargin) : { above: "Over 80%", below: "Under −20%" }[m] || "–",
+      head: isNum(r.impliedGrowth) ? `${p} needs ${pc(r.impliedGrowth)} revenue growth a year for five years`
+        : g === "below" ? `${p} is below the model, even if revenue falls 10% a year` : `${p} is beyond reach on growth alone`,
+      line: g === "below" ? `At ${p} the price is lower than the base case, even if revenue falls 10% a year for five years.`
+        : g === "above" ? `At ${p} the price is higher than the base case can reach, even with revenue growing 60% a year for five years.` : "",
+    };
   }
 
   const ppTxt = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)} pp`;
@@ -176,7 +192,7 @@
       gT: `Kept below long-run nominal GDP (${pc(mk.nominal_gdp)}) and at least 2 pp below WACC. Years 6–10 fade to it.`,
       mT: `Today ${pc(f.m0)}. Worst: 5-year low less 1 pp. Base: 5-year median (${pc(f.mMid)}). Best: 5-year upper quartile (${pc(f.mHigh)}).`,
       dep: "3-year average of (depreciation − lease principal repaid) / revenue: depreciation on owned assets.",
-      capex: `3-year average of capex / revenue. Worst ${ppTxt(V.worst.capex_shift)}.`,
+      s2c: `${f.s2cRead ? `Revenue / (equity + borrowings − cash). Base and best: 5-year median (₹${f.s2cMid.toFixed(2)}). Worst: 5-year low (₹${f.s2cLow.toFixed(2)}). Capped at ₹${ER.RULES.VALUATION.capital_cap}.` : "Capital was not read, so a neutral default is used."} Growth in years 1–5 is paid for at this rate.`,
       nwc: `(Receivables + inventory − payables) / revenue, latest year. Worst ${ppTxt(V.worst.nwc_shift)}.`,
       waccShift: "Added to the WACC worked out from the market inputs.",
       ronicSpread: isNum(f.roic) ? `Return on capital today is ${pc(f.roic)} (3-year average). After year 10, new investment keeps none of the excess over WACC (worst), half (base) or all of it (best), capped at ${(ER.RULES.VALUATION.ronic_cap * 100).toFixed(0)} pp.` : "Return on new investment above WACC after year 10. 0 means growth adds no value.",
@@ -186,7 +202,7 @@
   /** Four to six plain sentences: the summary the report and deck open with. */
   function takeaways(result, c, vp) {
     const obs = observations(c), q = quality(result), out = [];
-    out.push(c.years.length > 2
+    out.push(ER.yearNo(c.y1) - ER.yearNo(c.y0) > 1
       ? `Revenue ${obs.cagr >= 0 ? "grew" : "fell"} ${pc(Math.abs(obs.cagr))} a year from ${c.y0} to ${c.y1}${isNum(rv(c, "Revenue growth", c.y1)) ? `; ${signPct(rv(c, "Revenue growth", c.y1))} in ${c.y1}` : ""}.`
       : `Revenue ${obs.cagr >= 0 ? "grew" : "fell"} ${pc(Math.abs(obs.cagr))} in ${c.y1}, to ₹${nCr.format(gv(c, "revenue_from_operations", c.y1))} cr.`);
     if (vp) {
@@ -203,21 +219,23 @@
     if (vp && isNum(vp.res.weighted)) {
       const r = vp.res;
       out.push(`DCF value is ${rs(r.low)}–${rs(r.high)} a share across the three cases; probability-weighted ${rs(r.weighted)}.`);
+      const notes = vp.s.notes || [];
+      if (notes.length) out.push(`Check this first: ${notes[0]}${notes.length > 1 ? ` ${notes.length - 1} more note${notes.length > 2 ? "s" : ""} with the valuation.` : ""}`);
       if (r.price) out.push(isNum(r.impliedGrowth)
         ? `At ${rs(r.price)} the price needs about ${pc(r.impliedGrowth)} revenue growth a year for five years; the base case assumes ${pc(vp.s.scen.base.g1)}.`
-        : `At ${rs(r.price)} the price is outside what the base case can reach by changing growth alone.`);
-    }
+        : implied(r).line || `At ${rs(r.price)} the price is outside what the base case can reach by changing growth alone.`);
+    } else if (result.noDcf) out.push(result.noDcf);
     if (q.flag) out.push(`${q.flag} quality flag${q.flag > 1 ? "s" : ""}: ${q.flagged.map((x) => x.title.toLowerCase()).join(", ")}.`);
     return out;
   }
 
   // ---------------------------------------------------------------- Excel helpers
   const XL = {
-    font: (o = {}) => ({ name: "Arial", size: o.size || 10, color: { argb: "FF" + (o.color || "000000") }, bold: !!o.bold, italic: !!o.italic }),
+    font: (o = {}) => ({ name: "Arial", size: o.size || 10, color: { argb: "FF" + (o.color || C.INK) }, bold: !!o.bold, italic: !!o.italic }),
     fill: (hex) => ({ type: "pattern", pattern: "solid", fgColor: { argb: "FF" + hex } }),
     NUM: '#,##0;(#,##0);"-"', NUM2: '#,##0.00;(#,##0.00);"-"', PCT: '0.0%;(0.0%);"-"', PCT2: '0.00%;(0.00%);"-"', PCT0: '0%;(0%);"-"',
     DAYS: '0;(0);"-"', MULT: '0.0"x";(0.0"x");"-"', MULT2: '0.00"x";(0.00"x");"-"', RS: '"₹"#,##0;("₹"#,##0);"-"', RS2: '"₹"#,##0.00;("₹"#,##0.00);"-"', SH: "#,##0.0000",
-    BLUE: "0000FF", GREENLINK: "008000", YELLOW: "FFFF00", HEAD: "0A2A5E", BAND: "DFE7F5",
+    BLUE: C.BLUE, GREENLINK: C.OK, YELLOW: "FFF1C9", HEAD: C.SKY, BAND: "EEF3FC",
   };
   const colL = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   const okRes = (v) => (typeof v === "number" ? isFinite(v) : typeof v === "string" && v !== "");
@@ -230,7 +248,8 @@
     cell.font = XL.font(o);
     if (o.fmt) cell.numFmt = o.fmt;
     if (o.fill) cell.fill = XL.fill(o.fill);
-    if (o.wrap || o.align) cell.alignment = { wrapText: !!o.wrap, vertical: "top", horizontal: o.align || undefined };
+    const words = c > 1 && typeof v === "string"; // text beside a column of figures starts a little to the right of them
+    if (o.wrap || o.align || words) cell.alignment = { wrapText: !!o.wrap, vertical: o.wrap ? "top" : "middle", horizontal: o.align || (words ? "left" : undefined), indent: words && !o.align ? 1 : undefined };
     if (o.note) cell.note = o.note;
     return cell;
   }
@@ -238,9 +257,10 @@
     values.forEach((v, i) => {
       const c = ws.getCell(row, i + 1);
       c.value = v;
-      c.font = XL.font({ bold: true, color: "FFFFFF" });
+      const figures = /^(FY\d|Worst|Base|Best|Weighted|Value|P\/E|EV\/|As printed|Page)/.test(String(v)); // a heading sits over its column: figures right, words left
+      c.font = XL.font({ bold: true, color: o.fill ? "FFFFFF" : C.INK });
       c.fill = XL.fill(o.fill || XL.HEAD);
-      c.alignment = { horizontal: i ? "center" : "left", vertical: "middle", wrapText: true };
+      c.alignment = { horizontal: i && figures ? "right" : "left", vertical: "middle", wrapText: true, indent: i && !figures ? 1 : undefined };
     });
   }
   function title(ws, text, sub) {
@@ -289,7 +309,8 @@
     ["Dividend payout", "-{dividends_paid}/{profit_after_tax}", XL.PCT, (z, y) => -z("dividends_paid", y) / z("profit_after_tax", y)],
   ];
 
-  function fillTemplate(tpl, rows, col, firstCol, sheet = "") {
+  function fillTemplate(tpl, rows, col, firstCol, sheet = "", gap = false) {
+    if (gap && tpl.includes("@p")) return null; // the year before was not supplied
     const re = /\{([a-z_0-9]+)(@p)?\}/g;
     let m, out = tpl;
     const reps = [];
@@ -379,7 +400,7 @@
       rows[name] = r;
       put(ws, r, 1, name);
       Y.forEach((fy, j) => {
-        const f = fillTemplate(tpl, st.rows, first + j, st.first, "Financials!");
+        const f = fillTemplate(tpl, st.rows, first + j, st.first, "Financials!", !ER.yearBefore(Y, fy));
         if (f === null) return;
         const v = fn(st.z, fy, Y[j - 1]);
         put(ws, r, first + j, { f: `IFERROR(${f},"")`, r: isFinite(v) ? v : undefined }, { color: XL.GREENLINK, fmt });
@@ -447,11 +468,11 @@
     calc("evx", "Enterprise value excl. leases (₹ cr)", `IF(${P},B${R.mcap}-${st.ref("d_cash_liquid")}+${st.ref("d_borrowings")}+${st.ref("non_controlling_interest")},"")`, m.evEx, XL.NUM, "Market cap − cash and liquid investments + borrowings + minority interest.");
     calc("evi", "Enterprise value incl. leases (₹ cr)", `IF(${P},B${R.evx}+${st.ref("d_lease_liabilities")},"")`, m.evInc, XL.NUM, "Adds lease liabilities: pairs with EBITDA after Ind AS 116.");
     const EPSF = f.epsFrom === "profit / shares" ? `(${st.ref(f.epsProfit || "profit_after_tax")}/${B("shares")})` : st.ref("eps_basic_diluted");
-    calc("pe", `Price / earnings (${f.year} ${f.epsFrom === "profit / shares" ? "profit per share" : "EPS"})`, `IF(${P},${B("price")}/${EPSF},"")`, m.pe, XL.MULT,
+    calc("pe", `Price / earnings (${f.year} ${f.epsFrom === "profit / shares" ? "profit per share" : "EPS"})`, `IF(AND(${P},${EPSF}>0),${B("price")}/${EPSF},"")`, m.pe, XL.MULT,
       f.epsFrom === "profit / shares" ? `Profit / shares: the printed EPS (₹${isNum(f.epsReported) ? f.epsReported.toFixed(2) : "–"}) does not tie to profit. Market sites use the last four quarters.`
         : "Annual EPS from the latest report. Market sites such as Google use the last four quarters.");
-    calc("eve", "EV / EBITDA (Ind AS 116)", `IF(${P},B${R.evi}/${st.ref("d_ebitda")},"")`, m.evEbitdaPost, XL.MULT, "EV incl. leases / EBITDA before lease payments.");
-    calc("evc", "EV / cash EBITDA (after lease payments)", `IF(${P},B${R.evx}/${st.ref("d_cash_ebitda")},"")`, m.evEbitdaPre, XL.MULT, "EV excl. leases / EBITDA after lease payments.");
+    calc("eve", "EV / EBITDA (Ind AS 116)", `IF(AND(${P},${st.ref("d_ebitda")}>0),B${R.evi}/${st.ref("d_ebitda")},"")`, m.evEbitdaPost, XL.MULT, "EV incl. leases / EBITDA before lease payments.");
+    calc("evc", "EV / cash EBITDA (after lease payments)", `IF(AND(${P},${st.ref("d_cash_ebitda")}>0),B${R.evx}/${st.ref("d_cash_ebitda")},"")`, m.evEbitdaPre, XL.MULT, "EV excl. leases / EBITDA after lease payments.");
     calc("pb", "Price / book", `IF(${P},B${R.mcap}/${st.ref("d_total_equity")},"")`, m.pb, XL.MULT2, "");
     calc("fcfy", "Free cash flow yield (after leases)", `IF(${P},${st.ref("d_fcf_post")}/B${R.mcap},"")`, m.fcfYield, XL.PCT, "");
     calc("dy", "Dividend yield", `IF(${P},-${st.ref("dividends_paid")}/B${R.mcap},"")`, m.divYield, XL.PCT, "Dividends paid in the latest year / market cap.");
@@ -464,7 +485,7 @@
       put(ws, r, 1, p.name || null, { fill: XL.YELLOW, color: XL.BLUE });
       put(ws, r, 2, isNum(p.pe) ? p.pe : null, { fill: XL.YELLOW, color: XL.BLUE, fmt: XL.MULT });
       put(ws, r, 3, isNum(p.ev_ebitda) ? p.ev_ebitda : null, { fill: XL.YELLOW, color: XL.BLUE, fmt: XL.MULT });
-      if (i === 0) put(ws, r, 5, "EV/EBITDA as reported after Ind AS 116 (EV including leases). Use the same year for every peer.", { color: C.GREY, size: 9 });
+      if (i === 0) put(ws, r, 5, "EV/EBITDA as reported after Ind AS 116 (EV including leases). Use the same year for every peer. Negative multiples are ignored.", { color: C.GREY, size: 9 });
       r++;
     }
     const endP = R.peer0 + 7;
@@ -475,9 +496,11 @@
       r++;
     };
     const pe = res.peers.pe, ev = res.peers.ev;
-    st2("med", "Median", (c) => `MEDIAN(${c}${R.peer0}:${c}${endP})`, pe.n ? pe.med : undefined, ev.n ? ev.med : undefined, XL.MULT);
-    st2("q1", "Lower quartile", (c) => `QUARTILE(${c}${R.peer0}:${c}${endP},1)`, pe.n ? pe.q1 : undefined, ev.n ? ev.q1 : undefined, XL.MULT);
-    st2("q3", "Upper quartile", (c) => `QUARTILE(${c}${R.peer0}:${c}${endP},3)`, pe.n ? pe.q3 : undefined, ev.n ? ev.q3 : undefined, XL.MULT);
+    // median and quartiles of the positive multiples only: a loss-making peer's multiple says nothing
+    const qPos = (c, q) => { const a = `${c}$${R.peer0}:${c}$${endP}`, n = `COUNTIF(${a},">0")`, h = `(${n}-1)*${q}`, at = (k) => `LARGE(${a},${n}-${k})`; return `${at(`INT(${h})`)}+(${h}-INT(${h}))*(${at(`MIN(${n}-1,INT(${h})+1)`)}-${at(`INT(${h})`)})`; };
+    st2("med", "Median", (c) => qPos(c, 0.5), pe.n ? pe.med : undefined, ev.n ? ev.med : undefined, XL.MULT);
+    st2("q1", "Lower quartile", (c) => qPos(c, 0.25), pe.n ? pe.q1 : undefined, ev.n ? ev.q1 : undefined, XL.MULT);
+    st2("q3", "Upper quartile", (c) => qPos(c, 0.75), pe.n ? pe.q3 : undefined, ev.n ? ev.q3 : undefined, XL.MULT);
     R.impl = r;
     put(ws, r, 1, "Value per share at the median multiple (₹)");
     put(ws, r, 2, { f: `IFERROR(B${R.med}*${EPSF},"")`, r: pe.n ? pe.mid : undefined }, { fmt: XL.RS });
@@ -487,12 +510,12 @@
     header(ws, r++, ["What today's price implies (reverse DCF, base case)", "Value", "", "", "How"]);
     R.ig = r;
     put(ws, r, 1, "Revenue growth needed in years 1–5");
-    put(ws, r, 2, price && isNum(res.impliedGrowth) ? res.impliedGrowth : null, { fmt: XL.PCT });
+    put(ws, r, 2, price && isNum(res.impliedGrowth) ? res.impliedGrowth : price && res.impliedGrowthStatus ? implied(res).growth : null, { fmt: XL.PCT });
     put(ws, r, 5, price ? "Worked out by the app at the price above. To redo here: Data > What-If Analysis > Goal Seek, set DCF base value per share to the price by changing DCF C6." : "Enter a price in the app to work this out.", { color: C.GREY, size: 9 });
     r++;
     R.im = r;
     put(ws, r, 1, "Or: cash EBITDA margin needed by year 5");
-    put(ws, r, 2, price && isNum(res.impliedMargin) ? res.impliedMargin : null, { fmt: XL.PCT });
+    put(ws, r, 2, price && isNum(res.impliedMargin) ? res.impliedMargin : price && res.impliedMarginStatus ? implied(res).margin : null, { fmt: XL.PCT });
     put(ws, r, 5, "Holding base-case growth; Goal Seek on DCF C8 instead.", { color: C.GREY, size: 9 });
     printSetup(ws);
     return { R, B: (k) => `Market!$B$${R[k]}` };
@@ -508,9 +531,9 @@
       "Cash flows are after lease payments (the pre-Ind AS 116 view), so lease liabilities are not deducted again. Blue = assumption you can change. Black = formula.");
     widths(ws, [50]);
     for (let c = 2; c <= N + 1; c++) ws.getColumn(c).width = 12;
-    const A = { prob: 5, g1: 6, gT: 7, mT: 8, dep: 9, capex: 10, nwc: 11, wshift: 12, wacc: 13, spread: 14, ronic: 15, tax: 16 };
+    const A = { prob: 5, g1: 6, gT: 7, mT: 8, dep: 9, s2c: 10, nwc: 11, wshift: 12, wacc: 13, spread: 14, ronic: 15, tax: 16 };
     header(ws, 4, ["Assumptions", ...keys.map((k) => s.scen[k].label), "How the default was set", ...Array(N - keys.length - 1).fill("")]);
-    ws.getCell(4, 2 + keys.length).alignment = { horizontal: "left" };
+    ws.getCell(4, 2 + keys.length).alignment = { horizontal: "left", vertical: "middle", indent: 1 };
     const rowIn = (key, label, prop, fmt, note) => {
       put(ws, A[key], 1, label);
       keys.forEach((k) => put(ws, A[key], colN(k), s.scen[k][prop], { color: XL.BLUE, fmt }));
@@ -522,7 +545,7 @@
     rowIn("gT", `Terminal growth (after year ${N})`, "gT", XL.PCT, how.gT);
     rowIn("mT", `Cash EBITDA margin reached by year ${MN}`, "mT", XL.PCT, how.mT);
     rowIn("dep", "Depreciation on owned assets, % of revenue", "dep", XL.PCT2, how.dep);
-    rowIn("capex", "Capex, % of revenue", "capex", XL.PCT2, how.capex);
+    rowIn("s2c", "New sales per ₹1 of new capital (₹)", "s2c", "0.00", how.s2c);
     rowIn("nwc", "Working capital, % of the change in revenue", "nwc", XL.PCT2, how.nwc);
     rowIn("wshift", "WACC adjustment", "waccShift", XL.PCT2, how.waccShift);
     put(ws, A.wacc, 1, "WACC", { bold: true });
@@ -556,11 +579,11 @@
         ps: R0 + 22, tvs: R0 + 23, exit: R0 + 24, up: R0 + 25 };
       blocks[k] = L;
       const rows = d.rows || [];
-      header(ws, L.hdr, [`${sc.label} case (${pc(sc.prob, 0)} weight)`, ...rows.map((x) => x.year)], { fill: k === "base" ? C.NAVY : C.LIFT });
+      header(ws, L.hdr, [`${sc.label} case (${pc(sc.prob, 0)} weight)`, ...rows.map((x) => x.year)], { fill: k === "base" ? C.BLUE : C.INK });
       const label = (key, t, o) => put(ws, L[key], 1, t, o);
       label("yr", "Year"); label("g", "Revenue growth"); label("rev", "Revenue"); label("m", "Cash EBITDA margin"); label("e", "Cash EBITDA (after lease payments)");
       label("d", "Depreciation, owned assets"); label("ebit", "EBIT (after lease costs)"); label("tax", "Tax on EBIT"); label("nopat", "NOPAT");
-      label("cap", "Capex (moves to the steady level from year 6)"); label("nwc", "Increase in working capital"); label("fcff", "Free cash flow to the firm", { bold: true });
+      label("cap", "Capex: upkeep plus growth, steady level from year 6"); label("nwc", "Increase in working capital"); label("fcff", "Free cash flow to the firm", { bold: true });
       label("df", "Discount factor"); label("pv", "Present value");
       for (let t = 1; t <= N; t++) {
         const c = 1 + t, Lc = colL(c), Pc = colL(c - 1), row = rows[t - 1] || {};
@@ -574,7 +597,7 @@
         put(ws, L.tax, c, { f: `MAX(0,${Lc}${L.ebit})*${X("tax")}`, r: row.tax }, { fmt: XL.NUM });
         put(ws, L.nopat, c, { f: `${Lc}${L.ebit}-${Lc}${L.tax}`, r: row.nopat }, { fmt: XL.NUM });
         const capT = `MAX(0,${X("dep")}+${X("gT")}/${X("ronic")}*(${X("mT")}-${X("dep")})*(1-${X("tax")})-${X("nwc")}*${X("gT")}/(1+${X("gT")}))`;
-        put(ws, L.cap, c, { f: `${Lc}${L.rev}*(${X("capex")}+(${capT}-${X("capex")})*MAX(0,${Lc}${L.yr}-${FD})/${N - FD})`, r: row.capex }, { fmt: XL.NUM });
+        put(ws, L.cap, c, { f: t <= FD ? `${Lc}${L.d}+MAX(0,(${Lc}${L.rev}-${t === 1 ? `$B$${S.rev}` : `${Pc}${L.rev}`})/${X("s2c")}-${Lc}${L.nwc})` : `${Lc}${L.rev}*($${colL(1 + FD)}${L.cap}/$${colL(1 + FD)}${L.rev}+(${capT}-$${colL(1 + FD)}${L.cap}/$${colL(1 + FD)}${L.rev})*(${Lc}${L.yr}-${FD})/${N - FD})`, r: row.capex }, { fmt: XL.NUM });
         put(ws, L.nwc, c, { f: t === 1 ? `(${Lc}${L.rev}-$B$${S.rev})*${X("nwc")}` : `(${Lc}${L.rev}-${Pc}${L.rev})*${X("nwc")}`, r: row.dnwc }, { fmt: XL.NUM });
         put(ws, L.fcff, c, { f: `${Lc}${L.nopat}+${Lc}${L.d}-${Lc}${L.cap}-${Lc}${L.nwc}`, r: row.fcff }, { fmt: XL.NUM, bold: true });
         put(ws, L.df, c, { f: `1/(1+${X("wacc")})^${Lc}${L.yr}`, r: row.df }, { fmt: "0.0000" });
@@ -583,14 +606,14 @@
       const LN = colL(1 + N);
       const out = (key, t, f, v, fmt, o = {}) => { put(ws, L[key], 1, t, o); put(ws, L[key], 2, { f, r: v }, { fmt, ...o }); };
       out("sum", "Sum of present values, years 1–" + N, `SUM(B${L.pv}:${LN}${L.pv})`, d.sumPV, XL.NUM);
-      out("tv", `Terminal value at year ${N}: NOPAT × (1 + g) × (1 − g / return on new capital) / (WACC − g)`, `${LN}${L.nopat}*(1+${X("gT")})*(1-${X("gT")}/${X("ronic")})/(${X("wacc")}-${X("gT")})`, d.tv, XL.NUM);
+      out("tv", `Terminal value at year ${N}, charged for reinvestment`, `${LN}${L.nopat}*(1+${X("gT")})*(1-${X("gT")}/${X("ronic")})/(${X("wacc")}-${X("gT")})`, d.tv, XL.NUM);
       out("pvtv", "Present value of terminal value", `B${L.tv}*${LN}${L.df}`, d.pvTV, XL.NUM);
       out("ev", "Enterprise value (with mid-year adjustment)", `(B${L.sum}+B${L.pvtv})*IF($B$${S.mid}=1,(1+${X("wacc")})^0.5,1)`, d.ev, XL.NUM);
       out("nc", "Add net cash, less non-controlling interest", `$B$${S.nc}-$B$${S.nci}`, f.netCash - f.nci, XL.NUM);
       out("eq", "Equity value (not below zero: limited liability)", `MAX(0,B${L.ev}+B${L.nc})`, d.equity, XL.NUM);
       out("ps", "Value per share (₹)", `B${L.eq}/$B$${S.sh}`, d.perShare, XL.RS, { bold: true });
-      out("tvs", "Share of value from the terminal value", `B${L.pvtv}/(B${L.sum}+B${L.pvtv})`, d.tvShare, XL.PCT);
-      out("exit", "Implied exit multiple: terminal value / year-10 cash EBITDA", `B${L.tv}/${LN}${L.e}`, d.exitMultiple, XL.MULT);
+      out("tvs", "Share of value from the terminal value", `IF(B${L.sum}+B${L.pvtv}>0,B${L.pvtv}/(B${L.sum}+B${L.pvtv}),"")`, d.tvShare, XL.PCT);
+      out("exit", "Implied exit multiple: terminal value / year-10 cash EBITDA", `IF(AND(B${L.tv}>0,${LN}${L.e}>0),B${L.tv}/${LN}${L.e},"")`, d.exitMultiple, XL.MULT);
       out("up", "Upside / (downside) vs share price", `IF(N($B$${S.price})>0,B${L.ps}/$B$${S.price}-1,"")`, d.upside, XL.PCT);
     });
     // summary and sensitivity
@@ -599,10 +622,10 @@
     const wcol = colL(2 + keys.length), kc = keys.map((k) => SC[k]);
     put(ws, SR + 1, 1, "Value per share", { bold: true });
     keys.forEach((k) => put(ws, SR + 1, colN(k), { f: `B${blocks[k].ps}`, r: res.scen[k].perShare }, { fmt: XL.RS, bold: true }));
-    put(ws, SR + 1, 2 + keys.length, { f: `SUMPRODUCT(${kc[0]}${A.prob}:${kc[kc.length - 1]}${A.prob},${kc[0]}${SR + 1}:${kc[kc.length - 1]}${SR + 1})/SUM(${kc[0]}${A.prob}:${kc[kc.length - 1]}${A.prob})`, r: res.weighted }, { fmt: XL.RS, bold: true });
+    put(ws, SR + 1, 2 + keys.length, { f: `IF(MIN(${kc[0]}${A.prob}:${kc[kc.length - 1]}${A.prob})<0,"",SUMPRODUCT(${kc[0]}${A.prob}:${kc[kc.length - 1]}${A.prob},${kc[0]}${SR + 1}:${kc[kc.length - 1]}${SR + 1})/SUM(${kc[0]}${A.prob}:${kc[kc.length - 1]}${A.prob}))`, r: res.weighted }, { fmt: XL.RS, bold: true });
     put(ws, SR + 2, 1, "Upside / (downside) vs share price");
     [...keys.map((k) => [colN(k), res.scen[k].upside]), [2 + keys.length, res.weightedUpside]].forEach(([c, v]) =>
-      put(ws, SR + 2, c, { f: `IF(N($B$${S.price})>0,${colL(c)}${SR + 1}/$B$${S.price}-1,"")`, r: v }, { fmt: XL.PCT }));
+      put(ws, SR + 2, c, { f: `IF(AND(N($B$${S.price})>0,ISNUMBER(${colL(c)}${SR + 1})),${colL(c)}${SR + 1}/$B$${S.price}-1,"")`, r: v }, { fmt: XL.PCT }));
     const sens = res.sensWG, B = blocks.base;
     let sensRow = null;
     if (sens && B) {
@@ -641,9 +664,11 @@
         dG.forEach((_, j) => {
           const g = `${colL(2 + j)}$${T + 1}`, w = `$A${r}`, h = at(j), ronic = `MAX(${w}+${X("spread")},${g}+0.01)`;
           const capT = `MAX(0,${X("dep")}+${g}/${ronic}*(${X("mT")}-${X("dep")})*(1-${X("tax")})-${X("nwc")}*${g}/(1+${g}))`;
-          const flows = `(${row(h.pre)}-${row(h.rev)}*(${X("capex")}+(${capT}-${X("capex")})*(${row(B.yr)}>${FD})*(${row(B.yr)}-${FD})/${N - FD}))`;
+          // years 1-5 do not depend on either rate, so their capex is the base case's own; later years move to this cell's steady level
+          const c5 = `$${colL(1 + FD)}$${B.cap}/$${colL(1 + FD)}$${B.rev}`;
+          const flows = `(${row(h.pre)}-(${row(B.yr)}<=${FD})*${row(B.cap)}-(${row(B.yr)}>${FD})*${row(h.rev)}*(${c5}+(${capT}-${c5})*(${row(B.yr)}-${FD})/${N - FD}))`;
           const f = `IF(${w}>${g},MAX(0,(SUMPRODUCT(${flows}/(1+${w})^${row(B.yr)})+$${LN}$${h.nopat}*(1+${g})*(1-${g}/${ronic})/(${w}-${g})/(1+${w})^${N})*IF($B$${S.mid}=1,(1+${w})^0.5,1)+$B$${S.nc}-$B$${S.nci})/$B$${S.sh},"")`;
-          put(ws, r, 2 + j, { f, r: sens.grid[i][j] }, { fmt: XL.RS, fill: i === 2 && j === 2 ? C.HI : undefined, bold: i === 2 && j === 2 });
+          put(ws, r, 2 + j, { f, r: sens.grid[i][j] }, { fmt: XL.RS, fill: i === 2 && j === 2 ? C.BLUE : undefined, color: i === 2 && j === 2 ? "FFFFFF" : undefined, bold: i === 2 && j === 2 });
         });
       });
       put(ws, T + 8, 1, "Each cell re-runs the base case at that WACC and terminal growth.", { color: C.GREY, size: 9 });
@@ -731,7 +756,7 @@
       header(ws, r++, ["Valuation, ₹ per share", ...keys.map((k) => vp.s.scen[k].label), "Weighted"]);
       put(ws, r, 1, "Value per share", { bold: true });
       keys.forEach((k, i) => put(ws, r, 2 + i, { f: `DCF!${dc.SC[k]}${dc.SR + 1}`, r: res.scen[k].perShare }, { fmt: XL.RS, bold: true, color: XL.GREENLINK }));
-      put(ws, r, 2 + keys.length, { f: `DCF!${dc.wcol}${dc.SR + 1}`, r: res.weighted }, { fmt: XL.RS, bold: true, color: XL.GREENLINK });
+      put(ws, r, 2 + keys.length, { f: `DCF!${dc.wcol}${dc.SR + 1}`, r: res.weighted }, { fmt: XL.RS, bold: true, color: XL.GREENLINK, fill: C.SUN });
       const vr = r++;
       put(ws, r, 1, "Probability");
       keys.forEach((k, i) => put(ws, r, 2 + i, { f: `DCF!${dc.SC[k]}${dc.A.prob}`, r: vp.s.scen[k].prob }, { fmt: XL.PCT0, color: XL.GREENLINK }));
@@ -739,7 +764,7 @@
       r++;
       put(ws, r, 1, "Upside / (downside) vs share price");
       [...keys.map((k) => res.scen[k].upside), res.weightedUpside].forEach((v, i) =>
-        put(ws, r, 2 + i, { f: `IF(N(${ms.B("price")})>0,${colL(2 + i)}${vr}/${ms.B("price")}-1,"")`, r: v }, { fmt: XL.PCT }));
+        put(ws, r, 2 + i, { f: `IF(AND(N(${ms.B("price")})>0,ISNUMBER(${colL(2 + i)}${vr})),${colL(2 + i)}${vr}/${ms.B("price")}-1,"")`, r: v }, { fmt: XL.PCT }));
       r++;
       put(ws, r, 1, "Share price (₹)");
       put(ws, r, 2, { f: `IF(N(${ms.B("price")})>0,${ms.B("price")},"Enter it on the Market sheet")`, r: res.price || "Enter it on the Market sheet" }, { fmt: XL.RS2, color: XL.GREENLINK });
@@ -753,7 +778,9 @@
         r++;
       }
       r++;
-    }
+      for (const w of res.warnings) { put(ws, r, 1, `Check: ${w}`, { color: C.WARN, bold: true, size: 9 }); r++; }
+      if (res.warnings.length) r++;
+    } else if (result.noDcf) { put(ws, r, 1, result.noDcf, { bold: true }); r += 2; }
     header(ws, r++, ["Key figures (₹ crore)", ...Y]);
     const lines = [
       ["Revenue", (j) => ({ f: `Financials!${colL(first + j)}${st.rows.revenue_from_operations}`, r: st.z("revenue_from_operations", Y[j]) }), XL.NUM],
@@ -769,7 +796,7 @@
       Y.forEach((fy, j) => {
         if (typeof how === "function") { put(ws, r, 2 + j, how(j), { fmt, color: XL.GREENLINK }); return; }
         const [tpl, fn] = ratioFn[how];
-        if (tpl.includes("@p") && j === 0) return;
+        if (tpl.includes("@p") && !ER.yearBefore(Y, fy)) return;
         const v = fn(st.z, fy, Y[j - 1]);
         put(ws, r, 2 + j, { f: `Ratios!${colL(rt.first + j)}${rt.rows[how]}`, r: isFinite(v) ? v : undefined }, { fmt, color: XL.GREENLINK });
       });
@@ -778,13 +805,14 @@
     r++;
     header(ws, r, ["Quality checks", "Result", "Value", "", "What it measures", ...Array(Math.max(0, Y.length - 4)).fill("")]);
     ws.mergeCells(r, 3, r, 4);
-    ws.getCell(r, 5).alignment = { horizontal: "left" };
+    ws.getCell(r, 2).alignment = { horizontal: "center", vertical: "middle" };
+    for (const col of [3, 5]) ws.getCell(r, col).alignment = { horizontal: "left", vertical: "middle", indent: 1 };
     r++;
-    const tint = { pass: C.TINT, watch: "FDF0D8", flag: "F9DDD5", na: "EEEEEE" };
+    const tint = { pass: C.SKY, watch: "FFE08A", flag: "FFC3AF", na: "E9EEF6" };
     for (const x of result.quality || []) {
       put(ws, r, 1, x.title);
       put(ws, r, 2, { pass: "Pass", watch: "Watch", flag: "Flag", na: "n/a" }[x.status], { bold: true, fill: tint[x.status], align: "center" });
-      put(ws, r, 3, x.value, { align: "left" });
+      put(ws, r, 3, x.value);
       ws.mergeCells(r, 3, r, 4);
       put(ws, r, 5, x.detail, { size: 9, color: C.GREY });
       r++;
@@ -810,7 +838,7 @@
     const wb = new ExcelJS.Workbook();
     wb.creator = "Equity Research Desk";
     wb.calcProperties.fullCalcOnLoad = true;
-    const summary = wb.addWorksheet("Summary", { properties: { tabColor: { argb: "FF" + C.NAVY } } });
+    const summary = wb.addWorksheet("Summary", { properties: { tabColor: { argb: "FF" + C.BLUE } } });
     const st = financialsSheet(wb, result);
     const rt = ratiosSheet(wb, st);
     const vp = valuationPack(result, valuation);
@@ -821,15 +849,20 @@
     }
     const src = sourcesSheet(wb, result, vp);
     summarySheet(summary, result, st, rt, ms, dc, src, vp, company, files);
-    // a navy band behind the title of every sheet
+    // the website's look: large plain titles, a blue opening on the first sheet, hairlines in place of the grid
     for (const ws of wb.worksheets) {
-      const n = Math.max(6, ws.columnCount);
-      for (let k = 1; k <= n; k++) for (const row of [1, 2]) ws.getCell(row, k).fill = XL.fill(C.NAVY);
-      ws.getCell(1, 1).font = { name: "Cambria", size: ws === summary ? 24 : 18, color: { argb: "FFFFFFFF" } };
-      ws.getCell(2, 1).font = XL.font({ size: 9, color: C.PALE });
-      for (const row of [1, 2]) ws.getCell(row, 1).alignment = { vertical: "middle", horizontal: "left" };
-      ws.getRow(1).height = ws === summary ? 44 : 34; ws.getRow(2).height = 22;
-      ws.properties.tabColor = { argb: "FF" + (ws === summary ? C.NAVY : C.S2) };
+      const n = Math.max(6, ws.columnCount), open = ws === summary;
+      ws.eachRow((row, k) => {
+        if (k < 4 || !row.hasValues) return;
+        for (let col = 1; col <= n; col++) ws.getCell(k, col).border = { bottom: { style: "thin", color: { argb: "FFE6EBF4" } } };
+      });
+      if (open) for (let k = 1; k <= n; k++) for (const row of [1, 2]) ws.getCell(row, k).fill = XL.fill(C.BLUE);
+      ws.getCell(1, 1).font = XL.font({ size: open ? 26 : 20, bold: true, color: open ? "FFFFFF" : C.INK });
+      ws.getCell(2, 1).font = XL.font({ size: 10, color: open ? "FFFFFF" : C.GREY });
+      for (const row of [1, 2]) ws.getCell(row, 1).alignment = { vertical: "middle", horizontal: "left", indent: open ? 1 : undefined };
+      ws.getRow(1).height = open ? 50 : 36; ws.getRow(2).height = open ? 26 : 20;
+      ws.properties.tabColor = { argb: "FF" + (open ? C.BLUE : ws.name === "DCF" ? C.SUN : C.S2) };
+      ws.views = (ws.views && ws.views.length ? ws.views : [{}]).map((v) => ({ ...v, showGridLines: false }));
     }
     const order = ["Summary", "Financials", "Ratios", "DCF", "Market", "Sources and checks"];
     wb.worksheets.forEach((w) => { const i = order.indexOf(w.name); w.orderNo = i >= 0 ? i : 99; });
@@ -839,14 +872,16 @@
   }
 
   /** Re-zip without directory entries (some viewers refuse such files); for decks also write the theme. */
-  async function repackZip(buf, Z, mimeType = "application/vnd.openxmlformats-officedocument.presentationml.presentation", theme = null) {
+  async function repackZip(buf, Z, mimeType = "application/vnd.openxmlformats-officedocument.presentationml.presentation", theme = null, fixChart = null) {
     const src = await Z.loadAsync(buf), out = new Z();
-    const names = Object.keys(src.files).filter((n) => !src.files[n].dir);
+    const names = Object.keys(src.files).filter((n) => !src.files[n].dir), num = (n) => +(/(\d+)\.xml$/.exec(n) || [])[1];
+    const charts = names.filter((n) => /^ppt\/charts\/chart\d+\.xml$/.test(n)).sort((a, b) => num(a) - num(b)); // in the order they were added
     for (const n of names) {
       if (theme && n.endsWith(".xml") && (n === "ppt/theme/theme1.xml" || n.startsWith("ppt/charts/"))) {
         let xml = await src.files[n].async("string");
         if (n === "ppt/theme/theme1.xml") xml = themeXml(xml, theme);
         xml = xml.split('<c:crossesAt val="autoZero"/>').join('<c:crosses val="autoZero"/>');
+        if (fixChart && charts.includes(n)) xml = fixChart(xml, charts.indexOf(n));
         out.file(n, xml, { createFolders: false });
       } else out.file(n, await src.files[n].async("uint8array"), { createFolders: false });
     }
@@ -863,11 +898,11 @@
 
   /** "Revenue up 13.3% a year since FY2021" / "Revenue down 12.5% in FY2026" */
   function growthPhrase(c) {
-    const o = observations(c), up = !(o.cagr < 0), n = c.years.length - 1;
+    const o = observations(c), up = !(o.cagr < 0), n = ER.yearNo(c.y1) - ER.yearNo(c.y0);
     return n > 1 ? `Revenue ${up ? "up" : "down"} ${pc(Math.abs(o.cagr))} a year since ${c.y0}` : `Revenue ${up ? "up" : "down"} ${pc(Math.abs(o.cagr))} in ${c.y1}`;
   }
 
-  const ERX = { setScale, growthPhrase, buildExcel, repackZip, context, kpis, observations, quality, valuationPack, howSet, takeaways, STATEMENT_ROWS, SERIES, shade, C, F, gv, rv };
+  const ERX = { setScale, growthPhrase, buildExcel, repackZip, context, kpis, observations, quality, valuationPack, implied, howSet, takeaways, STATEMENT_ROWS, SERIES, shade, C, F, gv, rv };
   root.ERX = ERX;
   if (typeof module !== "undefined" && module.exports) module.exports = ERX;
 })(typeof window !== "undefined" ? window : globalThis);

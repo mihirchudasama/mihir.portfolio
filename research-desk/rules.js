@@ -179,7 +179,8 @@
     "patterns": [
       "^basic and diluted",
       "^basic$",
-      "^basic (?:eps|earnings per share)$"
+      "^basic (?:eps|earnings per share)$",
+      "^earnings per (?:equity )?share.* basic"
     ],
     "statement": "income_statement",
     "synonyms": [
@@ -614,6 +615,14 @@
     prefer: "audited",
     why: "When two files give different figures, the one that includes the auditor's report is the signed version; other copies may be drafts."
   },
+  unknown_debt: {
+    count_as_debt: true,
+    why: "Debt under an unfamiliar name still has to be repaid before shareholders get anything. Leaving it out would overstate the value of a share."
+  },
+  unknown_lease: {
+    count_as_lease: true,
+    why: "Rent under Ind AS 116 leaves through lease payments, not operating costs. Missing them would make cash flow, and the value of a share, look too high."
+  },
   validation_failure: {
     materiality_pct: 0.5,
     why: "Gaps below this size come from rounding in published statements. Larger gaps mean a figure was misread or misclassified and need a person to check the PDF page."
@@ -647,7 +656,7 @@
     as_of: "mid-2026",
     note: "Reference values as of mid-2026. Check today's figures before relying on the result.",
     rf:            { value: 0.065, label: "Risk-free rate (India 10-year G-sec)", status: "Reference", source: "RBI / FBIL daily yields", url: "https://www.rbi.org.in/" },
-    erp:           { value: 0.055, label: "Equity risk premium over the G-sec (India)", status: "Reference", source: "Damodaran total India ERP minus India's sovereign default spread", url: "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/ctryprem.html" },
+    erp:           { value: 0.0517, label: "Equity risk premium over the G-sec (India)", status: "Reference", source: "Damodaran, July 2026: total India premium 6.92% minus India's default spread 1.75%", url: "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datacurrent.html" },
     beta:          { value: 1.00,  label: "Equity beta (levered)", status: "Neutral default", source: "Replace with a peer bottom-up beta", url: "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/Betas.html" },
     credit_spread: { value: 0.015, label: "Credit spread over risk-free", status: "Reference", source: "AA-rated corporate spread, CRISIL/ICRA", url: "https://www.crisil.com/" },
     tax:           { value: 0.2517, label: "Marginal tax rate", status: "Statutory", source: "Income Tax Act s.115BAA: 22% + 10% surcharge + 4% cess", url: "https://incometaxindia.gov.in/" },
@@ -669,13 +678,17 @@
     // margin: which historical cash EBITDA margin the case moves to by year 5 (low = 5-year min, mid = 5-year median, high = 5-year upper quartile)
     // ronic_share: share of today's return on capital above WACC that new investment keeps after year 10 (0 = growth adds no value)
     // ronic_spread: used instead when return on capital cannot be measured
+    // capital: revenue per ₹1 of invested capital that growth in years 1-5 is paid for at (low = 5-year min, mid = 5-year median)
+    // capital_cap: the most sales ₹1 of new capital is allowed to bring, for asset-light companies; capital_default: used when capital was not read
+    capital_cap: 10,
+    capital_default: 3,
     ronic_cap: 0.15,
     scenarios: {
-      worst: { label: "Worst", prob: 0.25, growth_shift: -0.04, margin: "low",  margin_shift: -0.01, capex_shift: 0.005, nwc_shift: 0.01, ronic_share: 0,   ronic_spread: 0.00, wacc_shift: 0.01, terminal_growth: 0.04 },
-      base:  { label: "Base",  prob: 0.50, growth_shift: 0,     margin: "mid",  margin_shift: 0,     capex_shift: 0,     nwc_shift: 0,    ronic_share: 0.5, ronic_spread: 0.03, wacc_shift: 0,    terminal_growth: 0.05 },
-      best:  { label: "Best",  prob: 0.25, growth_shift: 0.04,  margin: "high", margin_shift: 0,     capex_shift: 0,     nwc_shift: 0,    ronic_share: 1,   ronic_spread: 0.06, wacc_shift: -0.005, terminal_growth: 0.055 }
+      worst: { label: "Worst", prob: 0.25, growth_shift: -0.04, margin: "low",  margin_shift: -0.01, capital: "low", nwc_shift: 0.01, ronic_share: 0,   ronic_spread: 0.00, wacc_shift: 0.01, terminal_growth: 0.04 },
+      base:  { label: "Base",  prob: 0.50, growth_shift: 0,     margin: "mid",  margin_shift: 0,     capital: "mid", nwc_shift: 0,    ronic_share: 0.5, ronic_spread: 0.03, wacc_shift: 0,    terminal_growth: 0.05 },
+      best:  { label: "Best",  prob: 0.25, growth_shift: 0.04,  margin: "high", margin_shift: 0,     capital: "mid", nwc_shift: 0,    ronic_share: 1,   ronic_spread: 0.06, wacc_shift: -0.005, terminal_growth: 0.055 }
     },
-    why: "Worst: slower growth, compressed margins, more reinvestment and a higher discount rate; new investment earns only its cost of capital. Base: median growth and margin; new investment keeps half of today's excess return. Best: faster growth, upper-quartile margin and today's excess return kept (capped)."
+    why: "Worst: slower growth, compressed margins, the least sales per rupee of capital in five years and a higher discount rate; new investment earns only its cost of capital. Base: median growth and margin; new investment keeps half of today's excess return. Best: faster growth, upper-quartile margin and today's excess return kept (capped)."
   };
 
   const RULES = { METRICS, REQUIRED, POLICY, QUALITY, MARKET, VALUATION };
