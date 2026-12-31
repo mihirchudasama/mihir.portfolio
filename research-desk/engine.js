@@ -1536,10 +1536,20 @@
   function dcfRun(s, f, tax, midYear = true) {
     const V = VCFG(), N = V.horizon_years, F = V.fade_from_year, Mn = V.margin_years;
     const out = { ok: true, errors: [], warnings: [], rows: [] };
-    if (!(s.wacc > s.gT)) out.errors.push("Discount rate must be above terminal growth.");
-    if (!(s.ronic > s.gT)) out.errors.push("Return on new capital must be above terminal growth.");
-    if (!(s.s2c > 0)) out.errors.push("Sales per ₹1 of new capital must be above zero.");
+    // Validate every input used by the forecast before arithmetic. Direct callers
+    // (including sensitivity grids and exports) must never receive a NaN valuation.
+    const scenarioFields = ["g1", "gT", "mT", "dep", "s2c", "nwc", "ronic", "wacc"];
+    for (const k of scenarioFields) {
+      if (!isNum(s[k])) out.errors.push(`Missing or non-finite scenario input: ${k}.`);
+    }
+    if (!isNum(f.rev) || f.rev <= 0) out.errors.push("Revenue must be a finite number above zero.");
+    if (!isNum(f.m0)) out.errors.push("Base EBITDA margin must be a finite number.");
     if (!isNum(f.shares) || f.shares <= 0) out.errors.push("Share count unavailable (needs EPS).");
+    if (!isNum(tax) || tax < 0 || tax > 1) out.errors.push("Tax rate must be between zero and 100%.");
+    if (isNum(s.dep) && s.dep < 0) out.errors.push("Depreciation rate cannot be negative.");
+    if (isNum(s.s2c) && s.s2c <= 0) out.errors.push("Sales per ₹1 of new capital must be above zero.");
+    if (isNum(s.wacc) && isNum(s.gT) && !(s.wacc > s.gT)) out.errors.push("Discount rate must be above terminal growth.");
+    if (isNum(s.ronic) && isNum(s.gT) && !(s.ronic > s.gT)) out.errors.push("Return on new capital must be above terminal growth.");
     if (out.errors.length) { out.ok = false; return out; }
     let prev = f.rev, sumPV = 0, last = null;
     const fy0 = +String(f.year).slice(2);
