@@ -404,10 +404,3 @@ class Portfolio extends Live {
   }
 }
 
-/* on a phone the detail folds away; on a wide screen it is open, apart from the notes on each project card */
-{
-  const phone = matchMedia('(max-width:640px)'), folds = [...document.querySelectorAll('.fold')];
-  const set = () => folds.forEach((d) => { const more = d.classList.contains('asx'); d.open = (!phone.matches && !more) || 'keep' in d.dataset; d.firstElementChild.tabIndex = phone.matches || more ? 0 : -1; });
-  if (folds.length) { set(); phone.addEventListener('change', set); }
-}
-
