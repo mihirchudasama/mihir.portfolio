@@ -1,0 +1,71 @@
+name: Audit BSE symbols (one run per India day)
+
+on:
+  push:
+    branches:
+      - audit/daily-share-prices-2026-12-31
+    paths:
+      - scripts/run-symbol-check.trigger
+
+permissions:
+  contents: write
+
+concurrency:
+  group: audit-symbol-check-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref_name == 'audit/daily-share-prices-2026-12-31'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Reserve today's single run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          today="$(TZ=Asia/Kolkata date +%F)"
+          marker="scripts/.symbol-check-last-run"
+          previous="$(cat "$marker" 2>/dev/null || true)"
+          if [ "$previous" = "$today" ]; then
+            echo "Safety stop: a symbol check has already been reserved for $today (India time). No API calls will be made."
+            exit 1
+          fi
+          printf '%s\\n' "$today" > "$marker"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "$marker"
+          git commit -m "Reserve daily symbol check ($today)"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+      - name: Check symbols (maximum 22 requests)
+        env:
+          ALPHAVANTAGE_KEY: ${{ secrets.ALPHAVANTAGE_KEY }}
+          WAIT_MS: '15000'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$ALPHAVANTAGE_KEY" ]; then
+            echo "ALPHAVANTAGE_KEY repository secret is missing. No API requests were made."
+            exit 1
+          fi
+          echo "::add-mask::$ALPHAVANTAGE_KEY"
+          node scripts/update-prices.mjs check
+      - name: Save report to audit branch only
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add scripts/confirmed.json scripts/symbol-check.md
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+users.noreply.github.com'
+          git commit -m 'Save BSE symbol check report (audit only)'
+          git push origin "HEAD:$GITHUB_REF_NAME"
