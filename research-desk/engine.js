@@ -1536,6 +1536,12 @@
   function dcfRun(s, f, tax, midYear = true) {
     const V = VCFG(), N = V.horizon_years, F = V.fade_from_year, Mn = V.margin_years;
     const out = { ok: true, errors: [], warnings: [], rows: [] };
+    if (!s || typeof s !== "object" || Array.isArray(s)) {
+      out.ok = false; out.errors.push("Scenario assumptions are missing or invalid."); return out;
+    }
+    if (!f || typeof f !== "object" || Array.isArray(f)) {
+      out.ok = false; out.errors.push("Company facts are missing or invalid."); return out;
+    }
     // Validate every input used by the forecast before arithmetic. Direct callers
     // (including sensitivity grids and exports) must never receive a NaN valuation.
     const scenarioFields = ["g1", "gT", "mT", "dep", "s2c", "nwc", "ronic", "wacc"];
