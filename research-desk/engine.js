@@ -1567,6 +1567,7 @@
     // from year 6 capex moves to the steady level the terminal value assumes: upkeep (depreciation) plus the new
     // investment that terminal growth needs at the return on new capital, net of working capital
     const capT = Math.max(0, s.dep + (s.gT / s.ronic) * (s.mT - s.dep) * (1 - tax) - (s.nwc * s.gT) / (1 + s.gT));
+    if (!isNum(capT)) { out.ok = false; out.errors.push("Terminal reinvestment calculation produced a non-finite result."); return out; }
     for (let t = 1; t <= N; t++) {
       const g = t <= F ? s.g1 : s.g1 + ((s.gT - s.g1) * (t - F)) / (N - F);
       const rev = prev * (1 + g), m = f.m0 + ((s.mT - f.m0) * Math.min(t, Mn)) / Mn;
@@ -1575,6 +1576,10 @@
       if (t === F) c5 = capex / rev;
       const fcff = nopat + dep - capex - dnwc;
       const df = 1 / (1 + s.wacc) ** t, pv = fcff * df;
+      if (![g, rev, m, ebitda, dep, ebit, tx, nopat, capex, dnwc, fcff, df, pv].every(isNum)) {
+        out.ok = false; out.errors.push(`Forecast year ${t} produced a non-finite result; check the scenario assumptions.`);
+        out.rows = []; return out;
+      }
       sumPV += pv;
       last = { t, year: `FY${fy0 + t}`, g, rev, m, ebitda, dep, ebit, tax: tx, nopat, capex, dnwc, fcff, df, pv };
       out.rows.push(last);
@@ -1583,6 +1588,10 @@
     const tv = (last.nopat * (1 + s.gT) * (1 - s.gT / s.ronic)) / (s.wacc - s.gT), pvTV = tv * last.df;
     const adj = midYear ? (1 + s.wacc) ** 0.5 : 1;
     const ev = (sumPV + pvTV) * adj, equityRaw = ev + f.netCash - f.nci, equity = Math.max(0, equityRaw); // limited liability: equity is never below zero
+    if (![tv, pvTV, adj, ev, equityRaw, equity, equity / f.shares].every(isNum)) {
+      out.ok = false; out.errors.push("Valuation bridge produced a non-finite result; check the scenario assumptions.");
+      out.rows = []; return out;
+    }
     if (equityRaw < 0) out.warnings.push("Debt is larger than the value of the business in this case, so equity is shown as zero.");
     Object.assign(out, { capT, sumPV, tv, pvTV, ev, equityRaw, equity, perShare: equity / f.shares, tvShare: sumPV + pvTV > 0 ? pvTV / (sumPV + pvTV) : null, // neither figure means anything when the case is worth nothing
       exitMultiple: tv > 0 && last.ebitda > 0 ? tv / last.ebitda : null, adj });
