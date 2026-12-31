@@ -1,0 +1,43 @@
+name: Daily share prices
+
+on:
+  schedule:
+    - cron: '17 13 * * 1-5' # 6:47 pm India time, after the market closes
+  workflow_dispatch:
+    inputs:
+      accept:
+        description: 'Companies whose move of more than 20% is real (comma separated names)'
+        required: false
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency: daily-prices
+
+jobs:
+  update:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch prices
+        run: node scripts/update-prices.mjs
+        env:
+          ALPHAVANTAGE_KEY: ${{ secrets.ALPHAVANTAGE_KEY }}
+          ACCEPT: ${{ inputs.accept }}
+      - name: Save and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add prices.json
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update share prices'
+          git push
+          # a push made by an Action does not rebuild Pages by itself
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

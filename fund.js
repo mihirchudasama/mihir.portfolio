@@ -52,4 +52,17 @@
   }
   $('tfil').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('tfil').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); trades(b.dataset.f); });
   trades('');
+  // the same holdings at the latest prices in prices.json; without that file, the 29 December prices above
+  const SEED = '2026-12-29';
+  const day = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  function latest(prices) {
+    const rows = held.map((h) => { const p = prices[h.name], ok = p && p.price > 0 && /^\d{4}-\d\d-\d\d$/.test(p.date); const now = ok ? p.price : h.now; return { ...h, now, date: ok ? p.date : SEED, value: h.qty * now, gain: h.qty * now - h.cost, ret: now / h.avg - 1 }; });
+    const value = rows.reduce((a, h) => a + h.value, 0), gain = value - rows.reduce((a, h) => a + h.cost, 0), dates = rows.map((h) => h.date).sort();
+    const when = 'BSE prices of ' + (dates[0] === dates.at(-1) ? day(dates[0]) : day(dates[0]) + ' to ' + day(dates.at(-1)));
+    $('lkp').innerHTML = [['Worth now', '₹' + ((put + gain + closed) / 1e7).toFixed(2) + ' crore'], ['Total gain', lakh(gain + closed)], ['Still held', (gain < 0 ? '' : '+') + lakh(gain)], ['Since 16 February', sg((gain + closed) / put, p1) + '%']]
+      .map(([t, b]) => `<div><dt>${t}</dt><dd><b class="fig">${b}</b><span>Simulated. ${when}</span></dd></div>`).join('');
+    $('lhold').innerHTML = `<thead><tr><th scope="col">Company</th><th scope="col">Price</th><th scope="col" class="o">Value</th><th scope="col" class="o">Gain</th><th scope="col">Return</th></tr></thead><tbody>${rows.sort((a, b) => b.gain - a.gain).map((h) => `<tr><th scope="row">${esc(h.short)}</th><td>${px(h.now)}<small style="display:block;font-size:13px;line-height:1.3;color:var(--soft)">${day(h.date)}</small></td><td class="o">${rs(h.value)}</td><td class="o ${h.gain < 0 ? 'dn' : ''}">${sg(h.gain, (x) => '₹' + n0(x))}</td><td class="${h.gain < 0 ? 'dn' : ''}">${sg(h.ret, p1)}%</td></tr>`).join('')}</tbody>`;
+  }
+  latest({});
+  fetch('prices.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).then((p) => latest(p || {})).catch(() => {});
 })();

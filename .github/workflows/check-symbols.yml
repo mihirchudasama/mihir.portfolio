@@ -1,0 +1,27 @@
+name: Check share symbols (temporary)
+
+on:
+  push:
+    branches: [daily-prices]
+    paths: ['.github/workflows/check-symbols.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/update-prices.mjs check
+        env:
+          ALPHAVANTAGE_KEY: ${{ secrets.ALPHAVANTAGE_KEY }}
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add scripts/symbol-check.md
+          git commit -m 'Symbol check results'
+          git push
