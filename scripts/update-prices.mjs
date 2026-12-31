@@ -44,7 +44,7 @@ async function quote(symbol) {
   if (error) return { error };
   const q = data['Global Quote'] ?? {};
   const price = Number(q['05. price']), date = q['07. latest trading day'];
-  if (!(price > 0) || !/^\\d{4}-\\d\\d-\\d\\d$/.test(date ?? '')) return { error: 'no price returned' };
+  if (!(price > 0) || !/^\d{4}-\d\d-\d\d$/.test(date ?? '')) return { error: 'no price returned' };
   return { price, date };
 }
 
@@ -75,7 +75,7 @@ async function update() {
   }
   console.log(`${good} of ${Object.keys(confirmed).length} confirmed companies updated with ${calls} calls.`);
   if (!good) process.exit(1);
-  writeFileSync('prices.json', JSON.stringify(out, null, 2) + '\\n');
+  writeFileSync('prices.json', JSON.stringify(out, null, 2) + '\n');
 }
 
 async function check() {
@@ -93,8 +93,8 @@ async function check() {
   }
   console.log(`${Object.keys(confirmed).length} of ${COMPANIES.length} symbols confirmed.`);
   if (!Object.keys(confirmed).length) process.exit(1);
-  writeFileSync('scripts/confirmed.json', JSON.stringify(confirmed, null, 2) + '\\n');
-  writeFileSync('scripts/symbol-check.md', ['| Company | Symbol used | Found by search | Price | Date | Against site price | BSE search results |', '|---|---|---|---|---|---|---|', ...rows, ''].join('\\n'));
+  writeFileSync('scripts/confirmed.json', JSON.stringify(confirmed, null, 2) + '\n');
+  writeFileSync('scripts/symbol-check.md', ['| Company | Symbol used | Found by search | Price | Date | Against site price | BSE search results |', '|---|---|---|---|---|---|---|', ...rows, ''].join('\n'));
 }
 
 if (process.argv[1]?.endsWith('update-prices.mjs')) await (process.argv[2] === 'check' ? check() : update());
