@@ -139,3 +139,29 @@ test("39 equity is floored at zero when debt exceeds business value", () => {
 test("40 terminal value share is reported within a sensible range for positive value", () => {
   const r=run(); assert.ok(r.tvShare>0 && r.tvShare<1);
 });
+
+test("41 missing net cash adjustment is rejected", () => {
+  const f={ ...F }; delete f.netCash; assert.equal(run(S,f).ok,false);
+});
+test("42 missing non-controlling interest adjustment is rejected", () => {
+  const f={ ...F }; delete f.nci; assert.equal(run(S,f).ok,false);
+});
+test("43 malformed fiscal year is rejected", () => {
+  assert.equal(run(S,{ ...F, year:"FY26" }).ok,false);
+});
+test("44 discount rate at or below -100% is rejected", () => {
+  assert.equal(run({ ...S, wacc:-1 }).ok,false);
+});
+test("45 forecast growth at or below -100% is rejected", () => {
+  assert.equal(run({ ...S, g1:-1 }).ok,false);
+});
+test("46 terminal growth at or below -100% is rejected", () => {
+  assert.equal(run({ ...S, gT:-1 }).ok,false);
+});
+test("47 non-positive RONIC is rejected", () => {
+  assert.equal(run({ ...S, ronic:0 }).ok,false);
+});
+test("48 zero and negative margins remain valid operating scenarios", () => {
+  assert.equal(run({ ...S, mT:0 }).ok,true);
+  assert.equal(run({ ...S, mT:-0.10 }).ok,true);
+});
