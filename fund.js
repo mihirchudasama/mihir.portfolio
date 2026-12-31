@@ -19,7 +19,7 @@
   const sold = TRADES.filter((t) => t[1] === 'S').map(([, , c, q, p]) => { const b = TRADES.find((t) => t[1] === 'B' && t[2] === c)[4]; return { c, r: q * (p - b), ret: p / b - 1 }; });
   const open = held.reduce((a, h) => a + h.gain, 0), closed = sold.reduce((a, x) => a + x.r, 0), all = open + closed;
 
-  $('kp').innerHTML = [['Worth now', '₹' + ((put + all) / 1e7).toFixed(2) + ' crore', 'from ₹' + (put / 1e7).toFixed(2) + ' crore put in'], ['Total gain', lakh(all), 'after the losses I took'], ['Still held', '+' + lakh(open), held.filter((h) => h.gain > 0).length + ' of ' + held.length + ' shares in profit'], ['Sold', lakh(closed), sold.length + ' shares, all at a loss']]
+  $('kp').innerHTML = [['Worth on 29 December', '₹' + ((put + all) / 1e7).toFixed(2) + ' crore', 'from ₹' + (put / 1e7).toFixed(2) + ' crore put in'], ['Total gain', lakh(all), 'after the losses I took'], ['Still held', '+' + lakh(open), held.filter((h) => h.gain > 0).length + ' of ' + held.length + ' shares in profit'], ['Sold', lakh(closed), sold.length + ' shares, all at a loss']]
     .map(([t, b, s]) => `<div><dt>${t}</dt><dd><b class="fig">${b}</b><span>${s}</span></dd></div>`).join('');
 
   // return, built up holding by holding
@@ -30,7 +30,7 @@
     + `<div class="tot"><span class="n">Alpha Strike Fund</span><span class="t" style="--z:0%"><i style="left:0;width:${X(run).toFixed(2)}%"></i></span><b>${sg(run, p1)}%</b></div>`;
 
   // holdings, sortable
-  const COLS = [['name', 'Company'], ['avg', 'Bought at', 'o'], ['now', 'Price now', 'o'], ['cost', 'Cost', 'o'], ['value', 'Value', 'o'], ['gain', 'Gain'], ['ret', 'Return'], ['weight', 'Share of fund', 'w']];
+  const COLS = [['name', 'Company'], ['avg', 'Bought at', 'o'], ['now', 'Price on 29 December', 'o'], ['cost', 'Cost', 'o'], ['value', 'Value', 'o'], ['gain', 'Gain'], ['ret', 'Return'], ['weight', 'Share of fund', 'w']];
   let by = 'gain', down = true;
   function paint() {
     const rows = [...held].sort((a, b) => (typeof a[by] === 'string' ? a[by].localeCompare(b[by]) : a[by] - b[by]) * (down ? -1 : 1));

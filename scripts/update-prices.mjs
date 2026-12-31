@@ -45,12 +45,14 @@ export function problem(next, last, today, accepted = false) {
 }
 
 async function update() {
+  if (!existsSync('scripts/confirmed.json')) { console.log('::warning::No symbols are confirmed yet. Run this workflow with the task "check" first.'); return; }
+  const confirmed = JSON.parse(readFileSync('scripts/confirmed.json', 'utf8'));
   const old = existsSync('prices.json') ? JSON.parse(readFileSync('prices.json', 'utf8')) : {};
   const today = new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10); // India date
   const accept = (process.env.ACCEPT ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const out = { ...old };
   let good = 0;
-  for (const c of COMPANIES) {
+  for (const c of COMPANIES.filter((c) => confirmed[c.name] === c.symbol)) {
     const next = await quote(c.symbol);
     const why = next.error || problem(next, old[c.name] ?? c, today, accept.includes(c.name));
     if (why) { console.log(`::warning::${c.name}: kept the last good price, ${why}`); continue; }
@@ -58,13 +60,13 @@ async function update() {
     good++;
     console.log(`${c.name}: ${next.price} on ${next.date}`);
   }
-  console.log(`${good} of ${COMPANIES.length} updated with ${calls} calls.`);
+  console.log(`${good} of ${Object.keys(confirmed).length} confirmed companies updated with ${calls} calls.`);
   if (!good) process.exit(1);
   writeFileSync('prices.json', JSON.stringify(out, null, 2) + '\n');
 }
 
 async function check() {
-  const rows = [];
+  const rows = [], confirmed = {};
   for (const c of COMPANIES) {
     const s = await call({ function: 'SYMBOL_SEARCH', keywords: c.search });
     const matches = s.data?.bestMatches ?? [];
@@ -72,9 +74,13 @@ async function check() {
     const listed = matches.some((m) => m['1. symbol'] === c.symbol);
     const q = await quote(c.symbol);
     const move = q.price ? ((q.price / c.price - 1) * 100).toFixed(1) + '%' : '';
+    if (q.price && Math.abs(q.price / c.price - 1) <= MAX_MOVE) confirmed[c.name] = c.symbol;
     rows.push(`| ${c.name} | ${c.symbol} | ${listed ? 'yes' : 'no'} | ${q.error ?? q.price} | ${q.date ?? ''} | ${move} | ${s.error ?? (bse.join('; ') || 'none')} |`);
     console.log(rows.at(-1));
   }
+  console.log(`${Object.keys(confirmed).length} of ${COMPANIES.length} symbols confirmed.`);
+  if (!Object.keys(confirmed).length) process.exit(1); // keep any earlier list
+  writeFileSync('scripts/confirmed.json', JSON.stringify(confirmed, null, 2) + '\n');
   writeFileSync('scripts/symbol-check.md', ['| Company | Symbol used | Found by search | Price | Date | Against site price | BSE search results |', '|---|---|---|---|---|---|---|', ...rows, ''].join('\n'));
 }
 

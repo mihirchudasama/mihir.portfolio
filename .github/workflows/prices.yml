@@ -5,6 +5,11 @@ on:
     - cron: '17 13 * * 1-5' # 6:47 pm India time, after the market closes
   workflow_dispatch:
     inputs:
+      task:
+        description: 'update prices, or check the BSE symbols (do not run both on one day)'
+        type: choice
+        options: [update, check]
+        default: update
       accept:
         description: 'Companies whose move of more than 20% is real (comma separated names)'
         required: false
@@ -20,12 +25,12 @@ jobs:
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Fetch prices
-        run: node scripts/update-prices.mjs
+      - name: Fetch prices or check symbols
+        run: node scripts/update-prices.mjs ${{ inputs.task }}
         env:
           ALPHAVANTAGE_KEY: ${{ secrets.ALPHAVANTAGE_KEY }}
           ACCEPT: ${{ inputs.accept }}
@@ -33,11 +38,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git add prices.json
+          for f in prices.json scripts/confirmed.json scripts/symbol-check.md; do [ -f "$f" ] && git add "$f"; done
           git diff --cached --quiet && exit 0
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Update share prices'
+          git commit -m 'Update share prices or symbol check'
           git push
           # a push made by an Action does not rebuild Pages by itself
           gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
