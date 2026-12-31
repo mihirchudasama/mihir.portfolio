@@ -3,211 +3,75 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Equity Research Desk, by Mihir Chudasama</title>
-<meta name="description" content="An equity research application that runs in the browser. Give it annual report PDFs: it finds the financial statements, links every figure to its page, checks that the accounts tie, scores earnings quality, runs a ten-year DCF and writes an Excel model, a PDF report and a PowerPoint deck.">
-<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<title>Mihir Chudasama, finance professional</title>
+<meta name="description" content="Finance Executive in Ahmedabad working towards investment banking, M&amp;A and capital markets. A simulated fund measured against real ones, an equity research application I built, a DCF you can run, case studies and a published paper.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Mihir Chudasama, finance professional">
+<meta property="og:description" content="Finance Executive in Ahmedabad working towards investment banking, M&amp;A and capital markets. A simulated fund measured against real ones, an equity research application I built, a DCF you can run, case studies and a published paper.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..700&amp;family=Source+Serif+4:opsz,wght@8..60,300..600&amp;display=swap">
-<link rel="stylesheet" href="desk.css">
-<script>document.documentElement.classList.add('js')</script>
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="nav"><div class="in"><a class="me" href="../index.html">Mihir Chudasama</a><button class="mb" type="button" aria-expanded="false" aria-controls="menu">Menu</button><nav id="menu" aria-label="Main"><ul><li><a href="../fund.html">Fund</a></li><li><a href="../research-desk/index.html" aria-current="page">Research Desk</a></li><li><a href="../dcf.html">DCF</a></li><li><a href="../work.html">Work</a></li><li><a href="../research.html">Research</a></li><li><a href="../about.html">About</a></li><li class="mo"><a href="#contact">Contact</a></li></ul></nav><a class="btn" href="#contact">Contact</a></div></header>
+<header class="nav"><div class="in"><a class="me" href="index.html">Mihir Chudasama</a><button class="mb" type="button" aria-expanded="false" aria-controls="menu">Menu</button><nav id="menu" aria-label="Main"><ul><li><a href="fund.html">Fund</a></li><li><a href="research-desk/index.html">Research Desk</a></li><li><a href="dcf.html">DCF</a></li><li><a href="work.html">Work</a></li><li><a href="research.html">Research</a></li><li><a href="about.html">About</a></li><li class="mo"><a href="#contact">Contact</a></li></ul></nav><a class="btn" href="#contact">Contact</a></div></header>
 <main id="main">
-<div id="landing" class="wrap start" aria-label="Start">
-  <div class="sl">
-    <h1>Annual reports in.<br>Research pack out.</h1>
-    <p class="lead">Give it a listed company’s annual reports. It finds the financial statements, checks that they tie, scores earnings quality, runs a ten-year DCF and writes up the result.</p>
-    <section class="lib" aria-labelledby="libh"><h2 id="libh">Open a company</h2><ul id="lib"></ul></section>
+<section class="hero on-blue" id="top"><div class="in">
+  <div class="say">
+    <h1>Mihir<br>Chudasama</h1>
+    <p class="lead">I value companies, and I build the tools that do it. Finance Executive at Veracity, working towards investment banking, M&amp;A and capital markets.</p>
+    <div class="bs"><a class="btn" href="#work">See my work</a><a class="btn alt" href="research-desk/index.html#sample">Open the Research Desk</a></div>
   </div>
-  <form class="drop" id="drop">
-    <div class="paper">
-      <table class="blank" aria-hidden="true"><tbody>
-        <tr class="h"><th>₹ crore</th><td class="p">FY22</td><td class="p">FY23</td><td>FY24</td><td>FY25</td><td>FY26</td></tr>
-        <tr><th>Revenue</th><td class="p"><i></i></td><td class="p"><i></i></td><td><i></i></td><td><i></i></td><td><i></i></td></tr>
-        <tr><th>EBITDA</th><td class="p"><i></i></td><td class="p"><i></i></td><td><i></i></td><td><i></i></td><td><i></i></td></tr>
-      </tbody></table>
-      <div class="ask">
-        <h2>Drop annual reports here</h2>
-        <p id="askSub">PDF, one or several years of the same company</p>
-        <input type="file" id="files" accept="application/pdf,.pdf" multiple hidden>
-        <ul class="queue" id="queue" aria-label="Files to read" hidden></ul>
-        <div class="row"><button class="btn primary" type="button" id="pick">Choose files</button><button class="btn go2" type="button" id="readBtn" hidden>Read</button></div>
-        <div class="dropnote" id="dropNote" role="alert" hidden></div>
-      </div>
-      <table class="blank b" aria-hidden="true"><tbody>
-        <tr><th>Net profit</th><td class="p"><i></i></td><td class="p"><i></i></td><td><i></i></td><td><i></i></td><td><i></i></td></tr>
-        <tr><th>Total assets</th><td class="p"><i></i></td><td class="p"><i></i></td><td><i></i></td><td><i></i></td><td><i></i></td></tr>
-      </tbody></table>
-      <p class="priv"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Files never leave your device</p>
-    </div>
-  </form>
-  <ol class="how4" aria-label="What happens">
-    <li><b>Read</b>Every page is scanned for the three financial statements, scanned pages included.</li>
-    <li><b>Check</b>Each figure keeps its page, and the accounts must add up.</li>
-    <li><b>Value</b>A ten-year DCF in three cases, with your own assumptions.</li>
-    <li><b>Deliver</b>An Excel model, a PDF report and a PowerPoint deck.</li>
-  </ol>
-</div>
-
-<section class="wrap busy" id="busy" aria-label="Reading" hidden>
-  <div class="bl">
-    <h1 id="busyTitle">Reading reports</h1>
-    <div class="meter"><p class="pct" id="pct">0%</p><div><div class="bar" role="progressbar" aria-labelledby="busyTitle" aria-valuemin="0" aria-valuemax="100" id="barBox"><i id="barFill"></i></div><p id="progText">Starting…</p></div></div>
-    <ol class="stages" id="stages"></ol>
-    <button class="btn alt" type="button" id="cancel">Cancel</button>
-    <p class="sr" id="liveBusy" aria-live="polite"></p>
+  <div class="fan" data-open="false" data-live="" data-b-ref="fan" data-b-data-open="pgo">
+    <button type="button" class="pp" style="--a: 74deg" aria-pressed="false" aria-label="Quality checks page of the Blue Dart report" data-live="" data-b-aria-pressed="pg0" data-b-onclick="po0"><img src="images/report-quality.webp" width="840" height="1188" alt=""></button><button type="button" class="pp" style="--a: 57deg" aria-pressed="false" aria-label="Market inputs page of the Blue Dart report" data-live="" data-b-aria-pressed="pg5" data-b-onclick="po5"><img src="images/report-market.webp" width="840" height="1188" alt=""></button><button type="button" class="pp" style="--a: -14deg" aria-pressed="false" aria-label="Financial statements page of the Blue Dart report" data-live="" data-b-aria-pressed="pg1" data-b-onclick="po1"><img src="images/report-statements.webp" width="840" height="1188" alt=""></button><button type="button" class="pp" style="--a: 40deg" aria-pressed="false" aria-label="DCF page of the Blue Dart report" data-live="" data-b-aria-pressed="pg4" data-b-onclick="po4"><img src="images/report-valuation.webp" width="840" height="1188" alt=""></button><button type="button" class="pp" style="--a: 5deg" aria-pressed="false" aria-label="Performance page of the Blue Dart report" data-live="" data-b-aria-pressed="pg2" data-b-onclick="po2"><img src="images/report-performance.webp" width="840" height="1188" alt=""></button><button type="button" class="pp" style="--a: 23deg" aria-pressed="false" aria-label="Summary page of the Blue Dart report" data-live="" data-b-aria-pressed="pg3" data-b-onclick="po3"><img src="images/report-summary.webp" width="840" height="1188" alt=""></button>
+    <div class="him"><img src="images/mihir.webp" width="940" height="1280" alt="Mihir Chudasama, standing and smiling, hands at his pockets"></div>
+    <div class="try"><h2>Try my DCF</h2><p class="fig" aria-live="polite"><span class="sc-interp" data-live="" data-b-text="xhv">₹132</span></p><small>a share, at <span class="sc-interp" data-live="" data-b-text="xhg">10.0%</span> growth</small><input class="rng" type="range" min="-5" max="30" step="0.5" value="10" aria-label="Growth rate, years 1 to 5" aria-valuetext="10.0%" data-live="" data-b-value="xhs" data-b-onchange="xhc" data-b-aria-valuetext="xhg"></div>
+    <p class="hint" style="display: none" aria-live="polite" data-live="" data-b-style="display: {pgd}"><span><span class="sc-interp" data-live="" data-b-text="pgn"></span> Tap it to put it back.</span></p>
   </div>
-  <div class="br">
-    <div class="scan" aria-hidden="true"><i style="width:44%"></i><i style="width:72%"></i><i style="width:64%"></i><i style="width:78%"></i><i style="width:52%"></i><i style="width:70%"></i><i style="width:76%"></i><i style="width:48%"></i><i style="width:74%"></i><i style="width:60%"></i><i style="width:77%"></i><p id="scanLine">Looking for the statements</p></div>
-    <ul class="ftab" id="ftab" aria-label="Files"></ul>
-    <h2 class="cap" id="foundH" hidden>Statements found</h2>
-    <div class="chips" id="found"></div>
+</div></section>
+<section class="proof" aria-label="In four figures"><div class="in"><ul>
+  <li><a href="fund.html"><b class="fig">+17.8%</b><span>Alpha Strike Fund, simulated, while the NIFTY 50 fell 1.6%</span></a></li>
+  <li><a href="work.html#targets"><b class="fig">17+</b><span>companies contacted and screened as acquisition targets</span></a></li>
+  <li><a href="research-desk/index.html#sample"><b class="fig">106 of 106</b><span>accounting checks passed when my tool read Blue Dart’s reports</span></a></li>
+  <li><a href="research.html"><b class="fig">80–120 bps</b><span>geopolitical risk premium measured in my published paper</span></a></li>
+</ul></div></section>
+<section class="sec" id="fund"><div class="in">
+  <div class="head"><div><h2 class="h2">My fund against the professionals</h2><p class="lead">Alpha Strike Fund is the <span class="tag">simulated</span> portfolio I have run at GLS University since 16 February 2026. Here it is beside the index and six real funds, over exactly the same days.</p></div><p class="side"><a class="go" href="fund.html">Open the fund dashboard</a></p></div>
+  <div class="body duo"><div class="race" data-live="" data-b-ref="race"><div class="ph"><h3 class="h4">Return, 16 February to 29 December 2026</h3><div class="seg" role="group" aria-label="Show as"><button type="button" aria-pressed="true" data-live="" data-b-aria-pressed="um0" data-b-onclick="uk0">Return</button><button type="button" aria-pressed="false" data-live="" data-b-aria-pressed="um1" data-b-onclick="uk1">What ₹1 crore became</button></div></div><div class="lane mine"><span>Alpha Strike Fund<small>simulated, run by me</small></span><span class="trk"><i style="left: 9%; width: 91.00%"></i><b style="left: 100.00%"><span class="sc-interp" data-live="" data-b-text="rv0">+17.8%</span></b></span></div><div class="lane"><span>ICICI Prudential<small>Flexi Cap Fund</small></span><span class="trk"><i style="left: 9%; width: 49.17%"></i><b style="left: 58.17%"><span class="sc-interp" data-live="" data-b-text="rv1">+9.6%</span></b></span></div><div class="lane"><span>HDFC<small>Flexi Cap Fund</small></span><span class="trk"><i style="left: 9%; width: 30.45%"></i><b style="left: 39.45%"><span class="sc-interp" data-live="" data-b-text="rv2">+5.9%</span></b></span></div><div class="lane"><span>Nippon India<small>Flexi Cap Fund</small></span><span class="trk"><i style="left: 9%; width: 17.58%"></i><b style="left: 26.58%"><span class="sc-interp" data-live="" data-b-text="rv3">+3.4%</span></b></span></div><div class="lane"><span>SBI<small>Flexicap Fund</small></span><span class="trk"><i style="left: 9%; width: 14.87%"></i><b style="left: 23.87%"><span class="sc-interp" data-live="" data-b-text="rv4">+2.9%</span></b></span></div><div class="lane"><span>Parag Parikh<small>Flexi Cap Fund</small></span><span class="trk"><i style="left: 9%; width: 14.66%"></i><b style="left: 23.66%"><span class="sc-interp" data-live="" data-b-text="rv5">+2.9%</span></b></span></div><div class="lane"><span>Kotak<small>Flexi Cap Fund</small></span><span class="trk"><i style="left: 9%; width: 2.67%"></i><b style="left: 11.67%"><span class="sc-interp" data-live="" data-b-text="rv6">+0.5%</span></b></span></div><div class="lane idx"><span>NIFTY 50<small>the market index</small></span><span class="trk"><i style="left: 0.85%; width: 8.15%"></i><b><span class="sc-interp" data-live="" data-b-text="rv7">−1.6%</span></b></span></div></div>
+  <div><h3 class="h4">Where my 17.8% came from</h3><p class="s" style="padding:2px 0 14px">Percentage points of return, the three biggest each way</p><ul class="ruled"><li><span>Kalyan Jewellers</span><b>+8.8</b></li><li><span>BHEL</span><b>+7.2</b></li><li><span>Aurobindo Pharma</span><b>+6.4</b></li><li><span>ONGC</span><b class="dn">−1.7</b></li><li><span>Four shares sold in March</span><b class="dn">−6.0</b></li><li><span>Vedanta</span><b class="dn">−6.9</b></li></ul></div></div>
+</div></section>
+<section class="sec" id="tool"><div class="in">
+  <div class="head"><div><h2 class="h2">Follow one number</h2><p class="lead">I built Equity Research Desk, an application that reads annual reports and writes the research. This is how one figure gets from a printed page to a finished report.</p></div><p class="side"><a class="go" href="research-desk/index.html#sample">Open the Research Desk</a></p></div>
+  <div class="body"><div class="pick" role="group" aria-label="Choose a figure"><button type="button" aria-pressed="true" data-live="" data-b-aria-pressed="mp0" data-b-onclick="mk0">Revenue</button><button type="button" aria-pressed="false" data-live="" data-b-aria-pressed="mp1" data-b-onclick="mk1">Profit</button><button type="button" aria-pressed="false" data-live="" data-b-aria-pressed="mp2" data-b-onclick="mk2">Operating cash</button><button type="button" aria-pressed="false" data-live="" data-b-aria-pressed="mp3" data-b-onclick="mk3">Receivables</button><button type="button" aria-pressed="false" data-live="" data-b-aria-pressed="mp4" data-b-onclick="mk4">Total assets</button></div>
+  <div class="jr">
+    <svg class="thread" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true"><path d="M200 150 H 652 C 688 150, 668 300, 704 300 H 977" data-live="" data-b-ref="thread" data-b-d="td"></path></svg>
+    <div><div class="vz"><div class="sheetp"><i style="width: 46%"></i><i style="width: 72%"></i><i style="width: 64%"></i><p><span class="sc-interp" data-live="" data-b-text="fPre">Revenue from Operations 27</span> <b><span class="sc-interp" data-live="" data-b-text="fNum">6,14,088</span></b> <span class="sc-interp" data-live="" data-b-text="fPost">5,72,018</span></p><i style="width: 70%"></i><i style="width: 58%"></i><i style="width: 74%"></i><i style="width: 40%"></i></div></div><p class="st"><span class="step">1. Find the line</span><span class="sc-interp" data-live="" data-b-text="fWhere">Page 335 of 1,898, in the FY2026 report. Printed in ₹ lakh.</span></p></div>
+    <div><div class="vz"><div class="num" aria-live="polite"><b><span class="sc-interp" data-live="" data-b-text="fShort">₹6,140.88</span></b><small>crore. <span class="sc-interp" data-live="" data-b-text="fName">Revenue, FY2026</span></small></div></div><p class="st"><span class="step">2. Keep the source</span>The tool stores the page and the printed line behind every figure.</p></div>
+    <div><div class="gb"><button type="button" aria-pressed="false" aria-label="FY21" data-live="" data-b-aria-pressed="yp0" data-b-onclick="yk0"><i style="height: 47.1%" data-live="" data-b-style="height: {yh0}"></i><em style="bottom: calc(47.1% + 5px)" data-live="" data-b-style="bottom: {yb0}"><span class="sc-interp" data-live="" data-b-text="yv0">3,288</span></em></button><button type="button" aria-pressed="false" aria-label="FY22" data-live="" data-b-aria-pressed="yp1" data-b-onclick="yk1"><i style="height: 63.2%" data-live="" data-b-style="height: {yh1}"></i><em style="bottom: calc(63.2% + 5px)" data-live="" data-b-style="bottom: {yb1}"><span class="sc-interp" data-live="" data-b-text="yv1">4,410</span></em></button><button type="button" aria-pressed="false" aria-label="FY23" data-live="" data-b-aria-pressed="yp2" data-b-onclick="yk2"><i style="height: 74.1%" data-live="" data-b-style="height: {yh2}"></i><em style="bottom: calc(74.1% + 5px)" data-live="" data-b-style="bottom: {yb2}"><span class="sc-interp" data-live="" data-b-text="yv2">5,172</span></em></button><button type="button" aria-pressed="false" aria-label="FY24" data-live="" data-b-aria-pressed="yp3" data-b-onclick="yk3"><i style="height: 75.5%" data-live="" data-b-style="height: {yh3}"></i><em style="bottom: calc(75.5% + 5px)" data-live="" data-b-style="bottom: {yb3}"><span class="sc-interp" data-live="" data-b-text="yv3">5,268</span></em></button><button type="button" aria-pressed="false" aria-label="FY25" data-live="" data-b-aria-pressed="yp4" data-b-onclick="yk4"><i style="height: 82.0%" data-live="" data-b-style="height: {yh4}"></i><em style="bottom: calc(82.0% + 5px)" data-live="" data-b-style="bottom: {yb4}"><span class="sc-interp" data-live="" data-b-text="yv4">5,720</span></em></button><button type="button" aria-pressed="true" aria-label="FY26" data-live="" data-b-aria-pressed="yp5" data-b-onclick="yk5"><i style="height: 88.0%" data-live="" data-b-style="height: {yh5}"></i><em style="bottom: calc(88.0% + 5px)" data-live="" data-b-style="bottom: {yb5}"><span class="sc-interp" data-live="" data-b-text="yv5">6,141</span></em></button></div><div class="gy"><span>FY21</span><span>FY22</span><span>FY23</span><span>FY24</span><span>FY25</span><span>FY26</span></div><p class="st"><span class="step">3. Put it to work</span>It feeds the charts, checks and model. Pick a year to trace it back.</p></div>
   </div>
-</section>
-
-<div class="desk" id="desk" hidden>
-  <div class="abar" id="abar"><div class="wrap">
-    <div class="sw"><button class="swb" type="button" id="swBtn" aria-expanded="false" aria-controls="swPop"><span><b id="swName"></b><small id="swMeta"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-      <div class="swp" id="swPop" hidden><div id="swBasis"></div><h2>Companies in this browser</h2><ul id="swList"></ul><button class="btn alt" type="button" id="newBtn">Read new reports</button></div></div>
-    <div class="seg" id="basisSeg" role="group" aria-label="Reporting basis"></div>
-    <dl class="live" id="live"></dl>
-    <a class="btn" href="#export">Get the report</a>
-  </div></div>
-  <div class="wrap cols">
-    <aside class="rail" id="tabbar"><nav id="tabs" aria-label="Steps"></nav><p class="rn" id="meta"></p></aside>
-    <div id="app">
-
-<section class="view" id="v-overview" aria-label="Overview">
-  <header class="vh"><h1 id="coName" contenteditable="true" spellcheck="false" title="Click to rename"></h1><p class="lead" id="finding"></p></header>
-  <div id="ovNote"></div>
-  <div class="kpis" id="kpis"></div>
-  <div class="g2"><div class="card chart" id="chMain"></div><div class="card"><h3>What stands out</h3><div class="ins" id="insights"></div></div></div>
-  <div class="g3"><div class="card chart" id="chMargins"></div><div class="card chart" id="chReturns"></div><div class="card chart" id="chCash"></div></div>
-  <h2 class="cap">Where to go next</h2>
-  <div class="next" id="next"></div>
-  <h2 class="cap">How it was read</h2>
-  <ul id="runlist" class="runl"></ul>
-</section>
-
-<section class="view" id="v-statements" aria-label="Statements">
-  <header class="vh"><h1>Every number knows its page</h1><p class="lead">Pick any figure to see the page and the printed line behind it.</p></header>
-  <div class="tools"><div class="seg" id="stSeg" role="group" aria-label="Choose a statement"></div><label class="find2"><span class="sr">Find a line</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M20 20l-4-4"/></svg><input id="stFind" type="search" placeholder="Find a line, such as receivables" autocomplete="off"></label><div class="seg" id="stMode" role="group" aria-label="Show"><button type="button" data-m="v" aria-pressed="true">₹ crore</button><button type="button" data-m="g" aria-pressed="false">Yearly change</button><button type="button" data-m="s" aria-pressed="false">Common size</button></div></div>
-  <div class="tbox scroll" id="stBox" tabindex="0" role="region" aria-label="Financial statements"><table class="tbl" id="stTable"></table></div>
-  <p class="small muted" id="stNote" aria-live="polite"></p>
-</section>
-
-<section class="view" id="v-quality" aria-label="Checks">
-  <header class="vh"><h1 id="qhead"></h1><p class="lead" id="qsub"></p><div class="dots" id="qdots" aria-hidden="true"></div></header>
-  <div class="qgrid" id="qgrid"></div>
-  <h2 class="sech">Do the accounts tie?</h2>
-  <p class="muted" id="tieSub"></p>
-  <div class="tbox scroll" tabindex="0" role="region" aria-label="Accounting checks by year"><table class="tbl tie" id="tie"></table></div>
-  <p class="tien" id="tieNote" aria-live="polite">Choose a mark to see the sum behind it.</p>
-</section>
-
-<section class="view" id="v-decisions" aria-label="Decisions">
-  <header class="vh"><h1 id="dhead"></h1><p class="lead" id="dsum"></p></header>
-  <div class="items" id="items"></div>
-  <details class="more" id="rulesPanel">
-    <summary>Edit the rules<svg class="plus" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1V13M1 7H13"/></svg></summary>
-    <div class="row"><button class="btn s" type="button" id="rulesApply">Apply</button><button class="btn alt s" type="button" id="rulesReset">Reset</button><span class="small muted" id="rulesNote"></span></div>
-    <div class="rules" id="rules"></div>
-    <details class="json"><summary>Rules as JSON<svg class="plus" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1V13M1 7H13"/></svg></summary>
-      <textarea id="rulesJson" spellcheck="false" aria-label="Rules as JSON"></textarea>
-      <div class="row"><button class="btn alt s" type="button" id="rulesCopy">Copy</button><button class="btn alt s" type="button" id="rulesLoad">Load pasted rules</button><span id="rulesMsg" class="small muted"></span></div>
-    </details>
-  </details>
-</section>
-
-<section class="view" id="v-market" aria-label="Market inputs">
-  <header class="vh"><h1>What the market pays</h1><p class="lead" id="mkAsOf"></p></header>
-  <div id="entityWarn"></div>
-  <div class="mtop">
-    <div class="card pcard">
-      <h3><label for="mkPrice">Share price today</label></h3>
-      <div class="pin"><span aria-hidden="true">₹</span><input id="mkPrice" type="number" inputmode="decimal" step="any" min="0" placeholder="0"></div>
-      <div class="prow">
-        <div class="fld"><label for="mkDate">Price date</label><div class="in"><input id="mkDate" type="date"></div></div>
-        <div class="fld"><label for="mkLow">52-week low</label><div class="in"><input id="mkLow" type="number" inputmode="decimal" step="any" min="0"><span class="u">₹</span></div></div>
-        <div class="fld"><label for="mkHigh">52-week high</label><div class="in"><input id="mkHigh" type="number" inputmode="decimal" step="any" min="0"><span class="u">₹</span></div></div>
-      </div>
-      <div class="fld"><label for="mkEntity">Company type</label><div class="in"><select id="mkEntity"><option value="corporate">Operating company</option><option value="bank">Bank or lender</option><option value="insurer">Insurer</option><option value="holding">Holding company</option></select></div></div>
-    </div>
-    <div class="mtiles" id="mkTiles"></div>
-  </div>
-  <div class="g2 eq">
-    <div class="card"><h3>Cost of capital</h3><div id="mkInputs"></div><div class="wacc" id="mkWacc"></div><button class="btn alt s" type="button" id="mkReset">Reset to reference</button></div>
-    <div class="stack">
-      <div class="card"><h3>What the price implies</h3><div id="mkImplied"></div></div>
-      <div class="card"><h3>Peers</h3><div class="scroll"><table class="tbl peers" id="mkPeers"></table></div><button class="btn alt s" type="button" id="peerAdd">Add a peer</button><div id="mkPeerStats"></div></div>
-    </div>
-  </div>
-</section>
-
-<section class="view" id="v-valuation" aria-label="Valuation">
-  <header class="vh two"><div><h1>What is it worth?</h1><p class="lead">Pick a case, then change any blue figure. Everything on this page and in the files follows.</p></div><button class="btn alt s" type="button" id="valReset">Reset assumptions</button></header>
-  <div id="valWarn"></div>
-  <div class="bento">
-    <div class="dcf">
-      <div class="vhero" id="valHero"></div>
-      <div class="vgrid">
-        <div><h2 class="cap">1. Set the assumptions</h2><table class="tbl atab" id="valAssume"></table><details class="how"><summary>How these defaults were set<svg class="plus" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1V13M1 7H13"/></svg></summary><dl id="valHow"></dl><p class="small muted">The notes describe the starting values. Figures you change are yours.</p></details></div>
-        <div><h2 class="cap">2. See the cash</h2><div class="chart" id="chFcf"></div></div>
-      </div>
-      <div class="eqw"><h2 class="cap">3. From the business to one share</h2><ul class="dq" id="valEq"></ul><p id="valKv"></p></div>
-    </div>
-    <div><h2 class="sech">Test it</h2><p class="muted">What moves the base case most, if each assumption is a little wrong. The widest bar deserves the most thought.</p><div class="torn" id="torn"></div></div>
-    <div class="two">
-      <div class="card"><h3>What if the rates are wrong?</h3><div class="scroll"><table class="tbl heat" id="sensWG"></table></div></div>
-      <div class="card"><h3>What if growth or margin is?</h3><div class="scroll"><table class="tbl heat" id="sensGM"></table></div></div>
-    </div>
-    <div class="card"><h3>Valuation range, ₹ per share</h3><div class="ffleg"><span><i style="background:var(--s1)"></i>DCF, worst to best</span><span><i style="background:var(--s2)"></i>Base case, WACC ±1 pp, growth ±0.5 pp</span><span id="lgPeers"><i style="background:var(--s3)"></i>Peers</span><span><i style="border-radius:50%;background:var(--sun);box-shadow:0 0 0 2px var(--ink)"></i>Weighted</span></div><div id="ffChart"></div></div>
-    <div><h2 class="sech" id="valWorkHead">Year by year</h2><div class="tbox scroll" tabindex="0" role="region" aria-label="The model year by year"><table class="tbl work" id="valWork"></table></div></div>
-    <p class="muted small fine">Ten-year DCF on cash flows after lease payments. Tables: base case, ₹ a share. A model on stated assumptions, not a recommendation.</p>
-  </div>
-</section>
-
-<section class="view" id="v-export" aria-label="Report">
-  <header class="vh"><h1>Build the research pack</h1><p class="lead" id="gateText"></p></header>
-  <div id="gate"></div>
-  <div class="rb">
-    <div><h2 class="cap">Before you send it</h2><ul class="ready" id="ready"></ul></div>
-    <div><h2 class="cap">What the report will say</h2><ul class="says" id="says"></ul></div>
-  </div>
-  <h2 class="cap">The files</h2>
-  <div class="xgrid" id="xgrid"></div>
-  <div class="xbar"><p class="msg" id="xmsg" aria-live="polite">All three come in one zip file.</p><button class="btn" type="button" data-x="zip" id="xAll">Download all three</button></div>
-</section>
-
-    </div>
-  </div>
-</div>
+  <div class="facts"><div><b class="fig">1,898</b><span>pages of Blue Dart reports read</span></div><div><b class="fig">2,027</b><span>figures taken, each with its page</span></div><div><b class="fig">106 of 106</b><span>accounting checks passed</span></div></div>
+  <div class="shot"><div class="seg" role="group" aria-label="Pictures of the tool"><button type="button" aria-pressed="true" data-live="" data-b-aria-pressed="sp0" data-b-onclick="s0">Overview</button><button type="button" aria-pressed="false" data-live="" data-b-aria-pressed="sp1" data-b-onclick="s1">Valuation</button><button type="button" aria-pressed="false" data-live="" data-b-aria-pressed="sp2" data-b-onclick="s2">Files out</button></div><div class="sh"><img class="shd" loading="lazy" src="images/tool-charts.webp" alt="Equity Research Desk showing Blue Dart Express key figures and a chart of revenue and EBITDA from FY2021 to FY2026" style="visibility: visible" data-live="" data-b-style="visibility: {sv0}"><img class="shm" loading="lazy" src="images/tool-charts-phone.webp" alt="Equity Research Desk showing Blue Dart Express key figures and a chart of revenue and EBITDA from FY2021 to FY2026" style="visibility: visible" data-live="" data-b-style="visibility: {sv0}"><img class="shd" loading="lazy" src="images/tool-valuation.webp" alt="Equity Research Desk valuing Blue Dart Express: worst case ₹1,066, base ₹1,948, best ₹3,615, weighted ₹2,144 a share" style="visibility: hidden" data-live="" data-b-style="visibility: {sv1}"><img class="shm" loading="lazy" src="images/tool-valuation-phone.webp" alt="Equity Research Desk valuing Blue Dart Express: worst case ₹1,066, base ₹1,948, best ₹3,615, weighted ₹2,144 a share" style="visibility: hidden" data-live="" data-b-style="visibility: {sv1}"><img class="shd" loading="lazy" src="images/tool-files.webp" alt="Pages from the PDF report, the Excel workbook and the slide deck the tool wrote" style="visibility: hidden" data-live="" data-b-style="visibility: {sv2}"><img class="shm" loading="lazy" src="images/tool-files-phone.webp" alt="Pages from the PDF report, the Excel workbook and the slide deck the tool wrote" style="visibility: hidden" data-live="" data-b-style="visibility: {sv2}"></div><p class="cap" aria-live="polite"><span class="sc-interp" data-live="" data-b-text="shotCap">Six years of results, read straight from the PDFs.</span></p></div></div>
+</div></section>
+<section class="sec" id="dcf"><div class="in">
+  <div class="head"><div><h2 class="h2">Run the DCF yourself</h2><p class="lead">The tool’s valuation engine works on this page too. Move a slider and one share of a made-up company is revalued.</p></div><p class="side"><a class="go" href="dcf.html">Open the guided DCF</a></p></div>
+  <div class="body"><div class="panel mini"><div class="pad"><h3 class="h4">Base case</h3><label class="dl"><span>Growth, years 1 to 5</span><strong><span class="sc-interp" data-live="" data-b-text="xt0">10.0%</span></strong><input class="rng" type="range" min="-5" max="30" step="0.5" value="10" aria-valuetext="10.0%" data-live="" data-b-value="xs0" data-b-onchange="xc0" data-b-aria-valuetext="xt0"></label><label class="dl"><span>EBITDA margin by year 5</span><strong><span class="sc-interp" data-live="" data-b-text="xt1">15.0%</span></strong><input class="rng" type="range" min="0" max="50" step="0.5" value="15" aria-valuetext="15.0%" data-live="" data-b-value="xs1" data-b-onchange="xc1" data-b-aria-valuetext="xt1"></label><label class="dl"><span>Discount rate (WACC)</span><strong><span class="sc-interp" data-live="" data-b-text="xt2">11.1%</span></strong><input class="rng" type="range" min="8" max="18" step="0.1" value="11.1" aria-valuetext="11.1%" data-live="" data-b-value="xs2" data-b-onchange="xc2" data-b-aria-valuetext="xt2"></label></div><div><div class="wv" aria-live="polite"><p><strong>Weighted value</strong><br>of one share</p><b class="fig"><span class="sc-interp" data-live="" data-b-text="xw">₹144</span></b></div><div class="pad" style="padding-top:0"><div class="three"><div><span>Worst case</span><b class="fig"><span class="sc-interp" data-live="" data-b-text="xv0">₹72</span></b><span class="s">counts for 25%</span></div><div><span>Base case</span><b class="fig"><span class="sc-interp" data-live="" data-b-text="xv1">₹132</span></b><span class="s">counts for 50%</span></div><div><span>Best case</span><b class="fig"><span class="sc-interp" data-live="" data-b-text="xv2">₹240</span></b><span class="s">counts for 25%</span></div></div></div></div></div></div>
+</div></section>
+<section class="sec" id="work"><div class="in">
+  <div class="head"><div><h2 class="h2">Deals, models and research</h2></div><p class="side"><a class="go" href="work.html">Read the case studies</a></p></div>
+  <ul class="idxl body">
+    <li><a href="work.html#targets"><h3 class="h3">Finding companies worth buying</h3><p>Screening acquisition targets for Veracity, and valuing one of them for the negotiation</p><b>17+ screened</b></a></li>
+    <li><a href="work.html#reporting"><h3 class="h3">Nine companies on one portal</h3><p>Group P&amp;L, a monthly revenue audit and receivables that update themselves</p><b>10–15+ days earlier</b></a></li>
+    <li><a href="work.html#polyhouse"><h3 class="h3">Financing a 10‑acre polyhouse</h3><p>A project finance model with loan, subsidy, debt cover and simulation</p><b>2 proposals tested</b></a></li>
+    <li><a href="research.html#paper"><h3 class="h3">What geopolitical risk costs</h3><p>My published paper on defence and infrastructure shares, 2015 to 2025</p><b>80–120 bps</b></a></li>
+    <li><a href="research.html#transit"><h3 class="h3">Cash Trapped in Transit</h3><p>How waiting for cash affects returns at listed logistics companies</p><b>400+ firm‑years</b></a></li>
+  </ul>
+</div></section>
+<section class="wall on-blue" id="story"><img src="images/mihir-working.webp" width="1855" height="1391" loading="lazy" alt="Mihir working on his laptop in window light"><div class="in"><h2 class="h1">How I<br>got here</h2><p>I started in management, moved into business analytics with a finance focus, and now work on a live capital raise while finishing my MBA.</p><a class="btn" href="about.html">About me</a></div></section>
 </main>
-<footer class="end on-blue" id="contact"><div class="in"><div><h2 class="h2">Hiring for investment banking, M&amp;A or capital markets?</h2><div class="bs"><a class="btn" href="mailto:mihirchudasama.imba22@gmail.com">Email me</a><a class="btn alt" href="https://linkedin.com/in/chudasama-mihir" target="_blank" rel="noopener">LinkedIn</a></div><p>mihirchudasama.imba22@gmail.com<br>Ahmedabad, Gujarat, India</p></div><nav aria-label="All pages"><ul><li><a href="../fund.html">Fund</a></li><li><a href="../research-desk/index.html">Research Desk</a></li><li><a href="../dcf.html">DCF</a></li><li><a href="../work.html">Work</a></li><li><a href="../research.html">Research</a></li><li><a href="../about.html">About</a></li></ul></nav></div></footer>
-<aside class="drawer" id="drawer" hidden role="dialog" aria-label="Where this figure came from">
-  <header><div><p id="dwKicker"></p><h2 id="dwTitle"></h2></div><button class="x-close" type="button" id="dwClose" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
-  <div class="body" id="dwBody"></div>
-</aside>
-<div class="toast" id="toast" role="status"></div>
-<script>
-{
-  const mb = document.querySelector('.mb'), menu = document.getElementById('menu');
-  const open = (on) => { mb.setAttribute('aria-expanded', on); mb.textContent = on ? 'Close' : 'Menu'; menu.dataset.open = on; };
-  if (mb) {
-    mb.addEventListener('click', () => open(mb.getAttribute('aria-expanded') !== 'true'));
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mb.getAttribute('aria-expanded') === 'true') { open(false); mb.focus(); } });
-    menu.addEventListener('click', () => open(false));
-  }
-}
-</script>
-<script src="rules.js"></script>
-<script src="engine.js"></script>
-<script src="exports.js"></script>
-<script src="report.js"></script>
-<script src="deck.js"></script>
-<script src="app.js"></script>
+<footer class="end on-blue" id="contact"><div class="in"><div><h2 class="h2">Hiring for investment banking, M&amp;A or capital markets?</h2><div class="bs"><a class="btn" href="mailto:mihirchudasama.imba22@gmail.com">Email me</a><a class="btn alt" href="https://linkedin.com/in/chudasama-mihir" target="_blank" rel="noopener">LinkedIn</a></div><p>mihirchudasama.imba22@gmail.com<br>Ahmedabad, Gujarat, India</p></div><nav aria-label="All pages"><ul><li><a href="fund.html">Fund</a></li><li><a href="research-desk/index.html">Research Desk</a></li><li><a href="dcf.html">DCF</a></li><li><a href="work.html">Work</a></li><li><a href="research.html">Research</a></li><li><a href="about.html">About</a></li></ul></nav></div></footer>
 </body>
 </html>
