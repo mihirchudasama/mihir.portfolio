@@ -88,8 +88,11 @@ test("23 higher target margin increases enterprise value", () => {
 test("24 higher sales-to-capital reduces required growth capex and increases value", () => {
   assert.ok(run({ ...S, s2c: 4 }).ev > run().ev);
 });
-test("25 higher working-capital intensity reduces FCFF", () => {
-  assert.ok(run({ ...S, nwc: 0.15 }).rows[0].fcff < run().rows[0].fcff);
+test("25 working-capital investment is included in sales-to-capital reinvestment", () => {
+  const base=run(), higher=run({ ...S, nwc: 0.15 });
+  assert.ok(higher.rows[0].dnwc > base.rows[0].dnwc);
+  assert.ok(higher.rows[0].capex < base.rows[0].capex);
+  assert.ok(Math.abs((higher.rows[0].capex+higher.rows[0].dnwc)-(base.rows[0].capex+base.rows[0].dnwc))<1e-8);
 });
 test("26 WACC equal to terminal growth is rejected", () => {
   const r=run({ ...S, wacc: S.gT }); assert.equal(r.ok,false); assert.ok(r.errors.length);
