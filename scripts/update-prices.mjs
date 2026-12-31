@@ -4,24 +4,37 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
 const KEY = process.env.ALPHAVANTAGE_KEY;
-const WAIT = Number(process.env.WAIT_MS ?? 15000); // the free plan allows 25 calls a day, a few a minute
-const MAX_MOVE = 0.2; // a bigger jump from the last good price is treated as wrong
+const WAIT = Number(process.env.WAIT_MS ?? 15000);
+const MAX_CALLS = 22; // check task: 11 SYMBOL_SEARCH + 11 GLOBAL_QUOTE
+const MAX_MOVE = 0.2;
 const COMPANIES = JSON.parse(readFileSync('scripts/symbols.json', 'utf8'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!KEY) { console.error('ALPHAVANTAGE_KEY is not set.'); process.exit(1); }
 
 let calls = 0;
 async function call(params) {
-  if (calls++) await sleep(WAIT);
+  if (calls >= MAX_CALLS) {
+    console.error('Safety stop: the 22-request check budget has been reached.');
+    process.exit(1);
+  }
+  if (calls > 0) await sleep(WAIT);
+  calls++;
   const url = 'https://www.alphavantage.co/query?' + new URLSearchParams({ ...params, apikey: KEY });
   let data;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    if (res.status === 429) {
+      console.error('Alpha Vantage returned an HTTP rate-limit response. Stopping immediately; no further requests will be sent.');
+      process.exit(1);
+    }
     if (!res.ok) return { error: 'HTTP ' + res.status };
     data = await res.json();
   } catch (e) { return { error: 'request failed (' + e.name + ')' }; }
-  // API messages can repeat the key, so they are never passed on
-  if (data.Information || data.Note) return { error: 'API limit or key message' };
+  // Never print or propagate API messages: they can contain sensitive request details.
+  if (data.Information || data.Note) {
+    console.error('Alpha Vantage returned a usage-limit or account message. Stopping immediately; no further requests will be sent.');
+    process.exit(1);
+  }
   if (data['Error Message']) return { error: 'API rejected the request' };
   return { data };
 }
@@ -31,7 +44,7 @@ async function quote(symbol) {
   if (error) return { error };
   const q = data['Global Quote'] ?? {};
   const price = Number(q['05. price']), date = q['07. latest trading day'];
-  if (!(price > 0) || !/^\d{4}-\d\d-\d\d$/.test(date ?? '')) return { error: 'no price returned' };
+  if (!(price > 0) || !/^\\d{4}-\\d\\d-\\d\\d$/.test(date ?? '')) return { error: 'no price returned' };
   return { price, date };
 }
 
@@ -48,7 +61,7 @@ async function update() {
   if (!existsSync('scripts/confirmed.json')) { console.log('::warning::No symbols are confirmed yet. Run this workflow with the task "check" first.'); return; }
   const confirmed = JSON.parse(readFileSync('scripts/confirmed.json', 'utf8'));
   const old = existsSync('prices.json') ? JSON.parse(readFileSync('prices.json', 'utf8')) : {};
-  const today = new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10); // India date
+  const today = new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 10);
   const accept = (process.env.ACCEPT ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   const out = { ...old };
   let good = 0;
@@ -62,7 +75,7 @@ async function update() {
   }
   console.log(`${good} of ${Object.keys(confirmed).length} confirmed companies updated with ${calls} calls.`);
   if (!good) process.exit(1);
-  writeFileSync('prices.json', JSON.stringify(out, null, 2) + '\n');
+  writeFileSync('prices.json', JSON.stringify(out, null, 2) + '\\n');
 }
 
 async function check() {
@@ -79,9 +92,9 @@ async function check() {
     console.log(rows.at(-1));
   }
   console.log(`${Object.keys(confirmed).length} of ${COMPANIES.length} symbols confirmed.`);
-  if (!Object.keys(confirmed).length) process.exit(1); // keep any earlier list
-  writeFileSync('scripts/confirmed.json', JSON.stringify(confirmed, null, 2) + '\n');
-  writeFileSync('scripts/symbol-check.md', ['| Company | Symbol used | Found by search | Price | Date | Against site price | BSE search results |', '|---|---|---|---|---|---|---|', ...rows, ''].join('\n'));
+  if (!Object.keys(confirmed).length) process.exit(1);
+  writeFileSync('scripts/confirmed.json', JSON.stringify(confirmed, null, 2) + '\\n');
+  writeFileSync('scripts/symbol-check.md', ['| Company | Symbol used | Found by search | Price | Date | Against site price | BSE search results |', '|---|---|---|---|---|---|---|', ...rows, ''].join('\\n'));
 }
 
 if (process.argv[1]?.endsWith('update-prices.mjs')) await (process.argv[2] === 'check' ? check() : update());
