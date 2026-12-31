@@ -171,3 +171,10 @@ test("49 overflow in forecast arithmetic returns a controlled error", () => {
   assert.equal(r.ok,false); assert.ok(r.errors.some(x=>/non-finite/i.test(x)));
   assert.equal(r.rows.length,0);
 });
+
+test("50 missing scenario object returns a controlled error", () => {
+  const r=ER.dcfRun(null,{ ...F },TAX); assert.equal(r.ok,false); assert.equal(r.rows.length,0);
+});
+test("51 missing company facts object returns a controlled error", () => {
+  const r=ER.dcfRun({ ...S },null,TAX); assert.equal(r.ok,false); assert.equal(r.rows.length,0);
+});
