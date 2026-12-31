@@ -1544,11 +1544,19 @@
     }
     if (!isNum(f.rev) || f.rev <= 0) out.errors.push("Revenue must be a finite number above zero.");
     if (!isNum(f.m0)) out.errors.push("Base EBITDA margin must be a finite number.");
+    if (!isNum(f.netCash)) out.errors.push("Net cash / debt adjustment must be a finite number.");
+    if (!isNum(f.nci)) out.errors.push("Non-controlling interest adjustment must be a finite number.");
     if (!isNum(f.shares) || f.shares <= 0) out.errors.push("Share count unavailable (needs EPS).");
+    const fiscalYear = String(f.year ?? "");
+    if (!/^FY(?:19|20)\d{2}$/.test(fiscalYear)) out.errors.push("Fiscal year must use FY followed by a valid four-digit year.");
     if (!isNum(tax) || tax < 0 || tax > 1) out.errors.push("Tax rate must be between zero and 100%.");
+    if (isNum(s.g1) && s.g1 <= -1) out.errors.push("Forecast growth must be greater than -100%.");
+    if (isNum(s.gT) && s.gT <= -1) out.errors.push("Terminal growth must be greater than -100%.");
+    if (isNum(s.wacc) && s.wacc <= -1) out.errors.push("Discount rate must be greater than -100%.");
     if (isNum(s.dep) && s.dep < 0) out.errors.push("Depreciation rate cannot be negative.");
     if (isNum(s.s2c) && s.s2c <= 0) out.errors.push("Sales per ₹1 of new capital must be above zero.");
     if (isNum(s.wacc) && isNum(s.gT) && !(s.wacc > s.gT)) out.errors.push("Discount rate must be above terminal growth.");
+    if (isNum(s.ronic) && s.ronic <= 0) out.errors.push("Return on new capital must be above zero.");
     if (isNum(s.ronic) && isNum(s.gT) && !(s.ronic > s.gT)) out.errors.push("Return on new capital must be above terminal growth.");
     if (out.errors.length) { out.ok = false; return out; }
     let prev = f.rev, sumPV = 0, last = null;
