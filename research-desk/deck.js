@@ -339,7 +339,7 @@
       if (r.price && weighted) tx(s9, `${signPct(r.weightedUpside, 0)} vs a ${rs(r.price)} share price`, { x: X0 + 0.32, y: TOP + 1.9, w: nw - 0.4, h: 0.32, fontSize: 13, bold: true, color: WHITE, valign: "middle" });
       keys.forEach((k, i) => {
         const yy = BOTTOM - 0.28 - (keys.length - i) * 0.5;
-        rule(s9, X0 + 0.32, yy, nw - 0.64, 0, "6F98EE");
+        rule(s9, X0 + 0.32, yy, nw - 0.64, 0, "6F8FB8");
         tx(s9, `${sc[k].label} case`, { x: X0 + 0.32, y: yy + 0.05, w: 2, h: 0.4, fontSize: 13, color: WHITE, valign: "middle" });
         tx(s9, `${pc(sc[k].prob, 0)} weight`, { x: X0 + nw - 1.72, y: yy + 0.05, w: 1.4, h: 0.4, fontSize: 13, color: WHITE, align: "right", valign: "middle" });
       });
@@ -404,14 +404,14 @@
           "Free cash flow to the firm after lease payments, discounted at the base WACC. The line below the chart shows how that cash becomes the value of one share.");
         const f = vp.f, by = base.rows.map((x) => x.year.replace("FY20", "FY")), ch = 3.0;
         panel(s11, X0, TOP, WIDE, ch, MIST, "Cash each year");
-        heading(s11, "Cash each year, and what it is worth today, ₹ crore", X0 + 0.32, TOP + 0.2, 6.6);
-        key(s11, X0 + 8.6, TOP + 0.22, [["Free cash flow", LIGHT], ["Worth today", BLUE]]);
-        overlay(s11, { name: "Free cash flow", labels: by, values: base.rows.map((x) => x.fcff) }, { name: "Worth today", labels: by, values: base.rows.map((x) => x.pv * base.adj) },
-          { x: X0 + 0.1, y: TOP + 0.54, w: WIDE - 0.2, h: ch - 0.62, altText: "Base case free cash flow by year, and its value today" });
+        heading(s11, "Cash each year, and its present value, ₹ crore", X0 + 0.32, TOP + 0.2, 6.6);
+        key(s11, X0 + 8.6, TOP + 0.22, [["Free cash flow", LIGHT], ["Present value", BLUE]]);
+        overlay(s11, { name: "Free cash flow", labels: by, values: base.rows.map((x) => x.fcff) }, { name: "Present value", labels: by, values: base.rows.map((x) => x.pv * base.adj) },
+          { x: X0 + 0.1, y: TOP + 0.54, w: WIDE - 0.2, h: ch - 0.62, altText: "Base case free cash flow by year, and its present value" });
         // parts are rounded so that the line adds up as printed
         const R = (v) => +(+v).toFixed(F.crDp()), eq = R(base.equityRaw), nc = R(f.netCash), mi = R(f.nci || 0), ten = R(base.sumPV * base.adj), late = R(eq - nc + mi - ten);
         const E = [["", F.num(ten), "Cash, years 1 to 10"], [late < 0 ? "−" : "+", F.num(Math.abs(late)), "Cash after year 10"], [nc < 0 ? "−" : "+", F.num(Math.abs(nc)), nc < 0 ? "Net debt" : "Net cash"],
-          ...(mi ? [["−", F.num(mi), "Minority interest"]] : []), ["=", F.num(eq), "Equity, ₹ crore"], ["÷", f.shares >= 0.1 ? f.shares.toLocaleString("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : Math.round(f.shares * 1e7).toLocaleString("en-IN"), f.shares >= 0.1 ? "Shares, crore" : "Shares"], ["=", rs(base.perShare), "One share"]];
+          ...(mi ? [["−", F.num(mi), "Minority interest"]] : []), ["=", F.num(eq), "Equity, ₹ crore"], ["÷", f.shares >= 0.1 ? f.shares.toLocaleString("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : Math.round(f.shares * 1e7).toLocaleString("en-IN"), f.shares >= 0.1 ? "Shares, crore" : "Shares"], ...(r.carry.days ? [["×", r.carry.factor.toFixed(3), `To ${r.carry.to}`]] : []), ["=", rs(base.perShare), "One share"]];
         const ey = TOP + ch + GAP, eh = 1.14, ew = WIDE / E.length, es = Math.min(...E.map(([o, v]) => fit(`${o} ${v}`, ew - 0.36, 28, 14)));
         panel(s11, X0, ey, WIDE, eh, MIST, "From cash to one share");
         E.forEach(([o, v, l], i) => {
@@ -420,7 +420,7 @@
           big(s11, o ? [{ text: `${o} `, options: { color: dark ? WHITE : GREY } }, { text: v, options: { color: dark ? WHITE : INK } }] : v, { x: x + 0.24, y: ey + 0.16, w: ew - 0.26, h: 0.52, fontSize: es });
           tx(s11, l, { x: x + 0.24, y: ey + 0.68, w: ew - 0.26, h: 0.3, fontSize: 12, color: dark ? WHITE : GREY, valign: "middle" });
         });
-        tx(s11, `Enterprise value ${F.rsCr(base.ev)}.${isNum(base.exitMultiple) ? ` The value at year 10 is ${xx(base.exitMultiple)} that year's cash EBITDA.` : ""} WACC ${pc(base.inputs.wacc)}, terminal growth ${pc(base.inputs.gT)}, cash counted mid-year.`,
+        tx(s11, `Enterprise value ${F.rsCr(base.ev)}.${isNum(base.exitMultiple) ? ` The value at year 10 is ${xx(base.exitMultiple)} that year's cash EBITDA.` : ""} WACC ${pc(base.inputs.wacc)}, terminal growth ${pc(base.inputs.gT)}, cash counted mid-year.${r.carry.days ? ` Carried ${r.carry.days} days from the year end at the ${pc(r.cc.ke)} cost of equity.` : ""}`,
           { x: X0, y: ey + eh + 0.1, w: WIDE, h: 0.3, fontSize: 12, color: GREY, valign: "middle" });
       }
 

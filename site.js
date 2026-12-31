@@ -152,7 +152,7 @@ class Portfolio extends Live {
     let bad = -1;
     s.df.forEach((t, i) => { v['xf' + i] = t; v['xh' + i] = (e) => this.dType(i, e.target.value); if (bad < 0 && !this.dOk(i, this.dNum(t))) bad = i; });
     v.xfm = bad < 0 ? 'Blue figures are inputs, as in any model.' : this.DF[bad][0] + ' needs a number ' + this.DF[bad][3] + '. Still using ' + s.dv[bad].toLocaleString('en-IN').replace('-', '−') + '.';
-    v.xfc = bad < 0 ? '#4b5568' : '#a52808'; v.xfcb = bad < 0 ? '#2e0b04' : '#a52808';
+    v.xfc = bad < 0 ? '#4b5568' : '#9a3412'; v.xfcb = bad < 0 ? '#2e0b04' : '#9a3412';
     // cash flow by year, on one scale for all three cases so they can be compared
     const cash = r.rows.map((x) => x.fcff), now = r.rows.map((x) => x.pv * r.adj), all = this.DK.flatMap((c) => res.scen[c].rows.map((x) => x.fcff));
     const step = (x) => { if (!(x > 0)) return 0; const p = 10 ** Math.floor(Math.log10(x)); return [1, 1.1, 1.2, 1.35, 1.5, 1.7, 1.9, 2.15, 2.4, 2.7, 3, 3.4, 3.8, 4.3, 4.8, 5.4, 6, 6.7, 7.5, 8.5, 10].find((m) => m * p >= x * 0.999) * p; };
@@ -183,7 +183,7 @@ class Portfolio extends Live {
       for (let j = 0; j < 5; j++) {
         const x = g.grid[i][j], n = i * 5 + j, t = mid > 0 ? x / mid - 1 : 0, c = i === 2 && j === 2;
         v['xu' + n] = Number.isFinite(x) ? this.dIn(x, gd) : '–';
-        v['xub' + n] = c ? '#1f5be0' : !Number.isFinite(x) ? '#ffffff' : t > 0.3 ? '#bdd0fb' : t > 0.1 ? '#dfe9ff' : t > 0.03 ? '#ebf1ff' : t > -0.03 ? '#f3f6fb' : '#ffffff';
+        v['xub' + n] = c ? '#2f5a8f' : !Number.isFinite(x) ? '#ffffff' : t > 0.3 ? '#b9cbe0' : t > 0.1 ? '#dce6f1' : t > 0.03 ? '#eaf0f7' : t > -0.03 ? '#f5f7fa' : '#ffffff';
         v['xuc' + n] = c ? '#ffffff' : '#111827';
       }
     }
@@ -223,7 +223,7 @@ class Portfolio extends Live {
   MINE = ['Kalyan Jewellers','BHEL','Aurobindo Pharma','HAL (Hindustan Aeronautics)','J&K Bank','Bank of Baroda','Jindal Saw','ONGC','Angel One','Vedanta'];
   RET = [['+17.8%','₹1.18 crore'],['+9.6%','₹1.10 crore'],['+5.9%','₹1.06 crore'],['+3.4%','₹1.03 crore'],['+2.9%','₹1.03 crore'],['+2.9%','₹1.03 crore'],['+0.5%','₹1.01 crore'],['−1.6%','₹98.4 lakh']];
   raceRef = (el) => { this.raceEl = el; };
-  PAGES = ['Quality checks: 8 of 13 pass, 5 to watch.', 'Six years of financial statements.', 'Performance: revenue, margins and returns.', 'The summary page of the report.', 'The DCF, in three cases.', 'Market inputs and what the price implies.'];
+  PAGES = ['What geopolitical risk costs, my published paper.', 'An equity report written by my Research Desk.', 'Financing a 10-acre polyhouse, a project finance model.', 'Nine companies on one portal.', 'Alpha Strike Fund, a simulated portfolio.', 'Cash Trapped in Transit, a study of listed logistics companies.', 'Companies worth buying, 17+ screened.', 'What one share is worth, a DCF model.'];
   fanRef = (el) => { this.fanEl = el; };
   threadRef = (el) => { this.path = el; };
   componentDidMount() {
@@ -295,13 +295,13 @@ class Portfolio extends Live {
     for (let i = 0; i < 3; i++) {
       const on = s.shot === i;
       v['s' + i] = () => this.setState({ shot: i }); v['sp' + i] = on ? 'true' : 'false'; v['sv' + i] = on ? 'visible' : 'hidden';
-      v['sb' + i] = on ? '#ffffff' : '#24477f'; v['sc' + i] = on ? '#0a2a5e' : '#ffffff'; v['sw' + i] = on ? '700' : '500';
+      v['sb' + i] = on ? '#ffffff' : '#234672'; v['sc' + i] = on ? '#0b1d36' : '#ffffff'; v['sw' + i] = on ? '700' : '500';
     }
     v.shotCap = this.CAPS[s.shot];
     this.FIGS.forEach((f, i) => {
       const on = s.fig === i;
       v['f' + i] = () => this.setState({ fig: i }); v['fp' + i] = on ? 'true' : 'false';
-      v['fb' + i] = on ? '#ffd35c' : 'transparent'; v['fc' + i] = '#0c1a3a';
+      v['fb' + i] = on ? '#ecc766' : 'transparent'; v['fc' + i] = '#0f1f38';
     });
     const F = this.FIGS[s.fig];
     v.fName = F[0] + ', ' + F[1]; v.fVal = '₹' + F[3] + ' crore'; v.fPre = F[6]; v.fNum = F[7]; v.fPost = F[8];
@@ -318,12 +318,12 @@ class Portfolio extends Live {
     A[8].forEach(([n, w], i) => { v['tn' + i] = n; v['tw' + i] = w; v['tp' + i] = w.toFixed(1) + '%'; });
     v.asn = A[0]; v.afn = A[1]; v.trw = (100 - sum).toFixed(2); v.trn = (A[3] - 10) + ' more companies, plus cash and other assets'; v.trp = (100 - sum).toFixed(1) + '%';
     v.c0 = A[2]; v.c1 = A[3]; v.c2 = Math.round(A[4]) + '%'; v.c3 = A[5];
-    this.MINE.forEach((n, i) => { v['mb' + i] = A[6].includes(i) ? '#ffd35c' : '#dfe9ff'; });
+    this.MINE.forEach((n, i) => { v['mb' + i] = A[6].includes(i) ? '#ecc766' : '#dce6f1'; });
     const nm = A[6].map((i) => this.MINE[i]), list = nm.length > 1 ? nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1] : nm[0];
     v.both = nm.length ? 'We both own ' + list + ', in yellow. They are ' + A[7] + ' of its money.' : 'We have no shares in common. I took a completely different route.';
     // pull a page out of the fan
     v.fan = this.fanRef; v.thread = this.threadRef; v.pgo = s.page >= 0 ? 'true' : 'false'; v.pgd = s.page >= 0 ? 'block' : 'none'; v.pgn = this.PAGES[s.page] || '';
-    for (let i = 0; i < 6; i++) { v['pg' + i] = s.page === i ? 'true' : 'false'; v['po' + i] = () => this.setState({ page: s.page === i ? -1 : i }); }
+    for (let i = 0; i < 8; i++) { v['pg' + i] = s.page === i ? 'true' : 'false'; v['po' + i] = () => this.setState({ page: s.page === i ? -1 : i }); }
     v.qHead = this.QS[s.tab][0]; v.qText = this.QS[s.tab][1];
     const val = 7 / (7 + s.bps / 100);
     v.bps = s.bps; v.drop = ((1 - val) * 100).toFixed(1) + '%'; v.setBps = (e) => this.setState({ bps: +e.target.value });
@@ -373,11 +373,14 @@ class Portfolio extends Live {
 {
   document.documentElement.classList.add('js');
   const mb = document.querySelector('.mb'), menu = document.getElementById('menu');
-  const open = (on) => { mb.setAttribute('aria-expanded', on); mb.textContent = on ? 'Close' : 'Menu'; menu.dataset.open = on; };
+  const open = (on) => { mb.setAttribute('aria-expanded', on); mb.setAttribute('aria-label', on ? 'Close menu' : 'Menu'); menu.dataset.open = on; document.body.classList.toggle('lock', on); };
   if (mb) {
-    mb.addEventListener('click', () => open(mb.getAttribute('aria-expanded') !== 'true'));
+    const head = document.querySelector('.nav'), wide = matchMedia('(min-width:1121px)');
+    mb.addEventListener('click', () => { const on = mb.getAttribute('aria-expanded') !== 'true'; head.style.setProperty('--up0', Math.max(0, head.getBoundingClientRect().top) + 'px'); open(on); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && mb.getAttribute('aria-expanded') === 'true') { open(false); mb.focus(); } });
-    menu.addEventListener('click', () => open(false));
+    menu.addEventListener('click', (e) => { if (e.target.closest('a')) open(false); });
+    head.addEventListener('focusout', (e) => { if (menu.dataset.open === 'true' && e.relatedTarget && !head.contains(e.relatedTarget)) open(false); });
+    wide.addEventListener('change', () => open(false));
   }
   const steps = [...document.querySelectorAll('.stp')];
   const show = (i, go) => {
@@ -399,5 +402,12 @@ class Portfolio extends Live {
     box.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') put(at + 1); if (e.key === 'ArrowLeft') put(at - 1); });
     box.addEventListener('close', () => list[at].focus());
   }
+}
+
+/* on a phone the detail folds away; on a wide screen it is open, apart from the notes on each project card */
+{
+  const phone = matchMedia('(max-width:640px)'), folds = [...document.querySelectorAll('.fold')];
+  const set = () => folds.forEach((d) => { const more = d.classList.contains('asx'); d.open = (!phone.matches && !more) || 'keep' in d.dataset; d.firstElementChild.tabIndex = phone.matches || more ? 0 : -1; });
+  if (folds.length) { set(); phone.addEventListener('change', set); }
 }
 

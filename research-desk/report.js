@@ -125,7 +125,7 @@
       const v = values.filter(isNum), n = values.length, h = 8, gap = 0.75, w = Math.min(2.3, (17 - gap * (n - 1)) / n);
       if (v.length < 2) return;
       const lo = Math.min(0, ...v), hi = Math.max(0, ...v), yy = (x) => base - ((x - lo) / (hi - lo || 1)) * h;
-      values.forEach((x, i) => { if (isNum(x)) bar(right - (n - i) * (w + gap) + gap, w, yy(0), yy(x), i === n - 1 ? C.SUN : onBlue ? "6F98EE" : C.S2); });
+      values.forEach((x, i) => { if (isNum(x)) bar(right - (n - i) * (w + gap) + gap, w, yy(0), yy(x), i === n - 1 ? C.SUN : onBlue ? "6F8FB8" : C.S2); });
     };
     /** Dots, one a check: blue passes, yellow to watch, coral flagged. */
     const dots = (x, y, r = 1.5) => {
@@ -398,7 +398,7 @@
         h3("Base case cash flows, ₹ crore", M, y);
         const rowsB = [["Revenue", (x) => F.num(x.rev)], ["Growth", (x) => pc(x.g)], ["Cash EBITDA", (x) => F.num(x.ebitda)], ["Margin", (x) => pc(x.m)],
           ["NOPAT", (x) => F.num(x.nopat)], ["Capex", (x) => F.num(x.capex)], ["Working capital", (x) => F.num(x.dnwc)],
-          ["Free cash flow", (x) => F.num(x.fcff)], ["Worth today", (x) => F.num(x.pv * bs.adj)]];
+          ["Free cash flow", (x) => F.num(x.fcff)], ["Present value", (x) => F.num(x.pv * bs.adj)]];
         y = TABLE({ startY: y + 2, head: [T2([["", ...bs.rows.map((x) => x.year.replace("FY20", "FY"))]])[0]], body: T2(rowsB.map(([l, f]) => [l, ...bs.rows.map(f)])),
           styles: { font: FN, fontSize: 7, textColor: rgb(C.INK), cellPadding: { top: 1, bottom: 1, left: 1.2, right: 1.2 }, lineColor: rgb(C.RULE), lineWidth: { bottom: 0.15 } },
           columnStyles: Object.fromEntries([[0, { cellWidth: 28 }], ...bs.rows.map((_, i) => [i + 1, { halign: "right" }])]), headStyles: { halign: "right" },
@@ -406,11 +406,11 @@
         // parts are rounded so that the line adds up, as on the page
         const f = vp.f, dp = F.crDp(), RD = (v) => +(+v).toFixed(dp), eq = RD(bs.equityRaw), nc = RD(f.netCash), mi = RD(f.nci || 0), ten = RD(bs.sumPV * bs.adj), late = RD(eq - nc + mi - ten);
         y = para(`From the business to one share: ${F.rsCr(ten)} from years 1–10, plus ${F.rsCr(late)} from after year 10, makes the business worth ${F.rsCr(RD(ten + late))}. ${nc >= 0 ? "Add net cash of" : "Take away net debt of"} ${F.rsCr(Math.abs(nc))}${mi ? ` and take away minority interest of ${F.rsCr(mi)}` : ""} for equity of ${F.rsCr(eq)}, ` +
-          `then divide by ${f.shares >= 0.1 ? `${f.shares.toFixed(2)} crore` : (f.shares * 1e7).toLocaleString("en-IN", { maximumFractionDigits: 0 })} shares: ${rs(bs.perShare)} a share. Cash is counted mid-year.`, M, y, CW, { size: 8 });
+          `then divide by ${f.shares >= 0.1 ? `${f.shares.toFixed(2)} crore` : (f.shares * 1e7).toLocaleString("en-IN", { maximumFractionDigits: 0 })} shares: ${rs(bs.perShareYearEnd)} a share${r.carry.days ? ` on ${r.carry.from}. Carried ${r.carry.days} days to the price date at the ${pc(r.cc.ke)} cost of equity, that is ${rs(bs.perShare)} on ${r.carry.to}` : ""}. Cash is counted mid-year.`, M, y, CW, { size: 8 });
         const h = Math.min(70, H - 17 - y);
         if (h > 46 && !Object.values(r.scen).some((d) => (d.warnings || []).length) && !(r.warnings || []).length) {
-          vchart({ x: M, y: y + 0.6, w: CW, h, title: "Cash each year, and what it is worth today", sub: "Base case, ₹ crore", cats: bs.rows.map((x) => x.year), kind: "bar",
-            series: [{ name: "Free cash flow", values: bs.rows.map((x) => x.fcff) }, { name: "Worth today", values: bs.rows.map((x) => x.pv * bs.adj) }] });
+          vchart({ x: M, y: y + 0.6, w: CW, h, title: "Cash each year, and its present value", sub: "Base case, ₹ crore", cats: bs.rows.map((x) => x.year), kind: "bar",
+            series: [{ name: "Free cash flow", values: bs.rows.map((x) => x.fcff) }, { name: "Present value", values: bs.rows.map((x) => x.pv * bs.adj) }] });
           y += h + 4;
         }
       }
@@ -495,7 +495,7 @@
       ["Data", `Figures are read from the financial statement pages of ${files.length ? files.join(", ") : "the uploaded reports"}. Each value keeps its page and printed line (see the workbook's Sources and checks sheet).`],
       ["Checks", "Balance sheets must balance, cash flows must reconcile to the change in cash, profit must tie between statements, and restated comparatives are flagged."],
       ["Decisions", `Choices such as the primary basis and how to treat exceptional items are made by written rules (${result.policy.version}); anything outside the rules waits for a person.`],
-      ["Valuation", "Free cash flow to the firm after lease payments, ten years, three cases with probabilities. Growth and margins start from the company's median year. Terminal growth stays below long-run nominal GDP and the WACC; the terminal value uses the value-driver formula, so growth must earn a return."],
+      ["Valuation", "Free cash flow to the firm after lease payments, ten years, three cases with probabilities. Growth and margins start from the company's median year. Terminal growth stays below long-run nominal GDP and the WACC; the terminal value uses the value-driver formula, so growth must earn a return. The value starts at the last year end and is carried to the date of the share price at the cost of equity; dividends paid since are not taken off."],
       ["Market inputs", `Risk-free rate, equity risk premium, credit spread and GDP growth are reference values (${ER.RULES.MARKET.as_of}) with their sources; beta defaults to 1.00. The share price and peers are entered by the user. Nothing is fetched live.`],
       ["Limits", "Banks, insurers and holding companies need other methods (residual income, embedded value, sum of the parts). The model reads published statements only: segment data, guidance and notes to accounts are not used."],
     ];

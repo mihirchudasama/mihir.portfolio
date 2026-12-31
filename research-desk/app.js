@@ -474,7 +474,7 @@
 
   // ------------------------------------------------------------ charts (SVG at container width)
   // Lines: blue, light blue, ink. Bars: the light bar is the whole, the blue bar in front is the part that is left of it.
-  const LINES = { 1: ["var(--s1)"], 2: ["var(--s1)", "var(--s3)"], 3: ["var(--s1)", "#6594f4", "var(--s3)"] }, BARS = ["var(--s2)", "var(--s1)"];
+  const LINES = { 1: ["var(--s1)"], 2: ["var(--s1)", "var(--s3)"], 3: ["var(--s1)", "#6488b3", "var(--s3)"] }, BARS = ["var(--s2)", "var(--s1)"];
   /** A bar with rounded corners at its far end only. */
   const barPath = (x, y0, y1, w) => {
     const h = Math.abs(y1 - y0), r = Math.min(7, w / 3, h), d = y1 < y0 ? -1 : 1;
@@ -575,7 +575,7 @@
     const v = values.filter(isNum), n = values.length;
     if (v.length < 2) return "";
     const lo = Math.min(0, ...v), hi = Math.max(0, ...v), W = 96, H = 48, gap = 4, w = Math.min(13, (W - gap * (n - 1)) / n), y = (x) => (1 - (x - lo) / (hi - lo || 1)) * H, x0 = 0;
-    return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">${values.map((x, i) => (isNum(x) ? `<rect x="${(x0 + i * (w + gap)).toFixed(1)}" y="${Math.min(y(0), y(x)).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(2, Math.abs(y(x) - y(0))).toFixed(1)}" rx="2" fill="${i === n - 1 ? "#ffd35c" : onBlue ? "rgba(255,255,255,.36)" : "#a9c3fa"}"/>` : "")).join("")}</svg>`;
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">${values.map((x, i) => (isNum(x) ? `<rect x="${(x0 + i * (w + gap)).toFixed(1)}" y="${Math.min(y(0), y(x)).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(2, Math.abs(y(x) - y(0))).toFixed(1)}" rx="2" fill="${i === n - 1 ? "#ecc766" : onBlue ? "rgba(255,255,255,.36)" : "#9db6d3"}"/>` : "")).join("")}</svg>`;
   }
 
   // ------------------------------------------------------------ result helpers
@@ -754,6 +754,7 @@
   const MK_LABEL = { rf: "Risk-free rate (10-year G-sec)", erp: "Equity risk premium", beta: "Beta", credit_spread: "Credit spread", tax: "Marginal tax rate", debt_weight: "Debt weight (no price)", nominal_gdp: "Long-run nominal GDP growth" };
   const xx1 = (v) => (isNum(v) ? `${v.toFixed(1)}x` : "–");
   const memoKey = () => `erd.market.v1:${state.company}`;
+  const isoDay = (t) => { const d = ER.dateOf(t); return isNum(d) ? new Date(d).toISOString().slice(0, 10) : ""; };
   function saveMarket() {
     if (!state.val) return;
     const m = state.val.market, o = { price: m.price, price_date: m.price_date, low52: m.low52, high52: m.high52, entity: m.entity, peers: state.val.peers, over: {} };
@@ -781,7 +782,7 @@
     const m = s.market, M = ER.RULES.MARKET;
     $("mkAsOf").textContent = `Type today’s share price. The other inputs are reference values from ${M.as_of}.`;
     $("mkPrice").value = isNum(m.price) ? m.price : "";
-    $("mkDate").value = m.price_date || "";
+    $("mkDate").value = isoDay(m.price_date);
     $("mkLow").value = isNum(m.low52) ? m.low52 : "";
     $("mkHigh").value = isNum(m.high52) ? m.high52 : "";
     $("mkEntity").value = m.entity || "corporate";
@@ -838,7 +839,7 @@
     renderValDyn();
   }
   function heatTable(el, sp, mid, rowHead, colHead) {
-    const shade = (t) => (t > 0.3 ? "#bdd0fb" : t > 0.1 ? "#dfe9ff" : t > 0.03 ? "#ebf1ff" : t > -0.03 ? "#f3f6fb" : "#fff"); // deeper blue = higher value
+    const shade = (t) => (t > 0.3 ? "#b9cbe0" : t > 0.1 ? "#dce6f1" : t > 0.03 ? "#eaf0f7" : t > -0.03 ? "#f5f7fa" : "#fff"); // deeper blue = higher value
     el.innerHTML = `<thead><tr><th rowspan="2">${esc(rowHead)}</th><th colspan="${sp.cols.length}">${esc(colHead)}</th></tr><tr>${sp.cols.map((v) => `<th>${esc(pc(v))}</th>`).join("")}</tr></thead><tbody>${sp.rows.map((rv0, i) => `<tr><th>${esc(pc(rv0))}</th>${sp.grid[i].map((v, j) => {
       if (!isNum(v)) return "<td>–</td>";
       const base = i === 2 && j === 2;
@@ -853,7 +854,7 @@
       const ticks = niceTicks(Math.max(0, Math.min(...vals) * 0.9), Math.max(...vals) * 1.06, narrow ? 3 : 5);
       const lo = ticks[0], hi = ticks[ticks.length - 1], padR = narrow ? 12 : 64, x0 = narrow ? 12 : lab + 54, sx = (v) => x0 + ((v - lo) / (hi - lo)) * (W - x0 - padR);
       const H = top + rows.length * rowH + 30;
-      const col = { dcf: "var(--s1)", sens: "var(--s2)", pe: "var(--s3)", ev: "#6594f4", "52w": "#93a0b8" };
+      const col = { dcf: "var(--s1)", sens: "var(--s2)", pe: "var(--s3)", ev: "#6488b3", "52w": "#93a0b8" };
       let g = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Valuation range in rupees per share">`, names = "";
       if (narrow) rows.forEach((x, i) => { const cy = top + i * rowH + rowH / 2 + 14; g += `<rect x="${x0}" y="${cy - 13}" width="${W - x0 - padR}" height="26" rx="9" style="fill:var(--mist)"/>`; });
       for (const t of ticks) g += narrow ? `<text x="${sx(t)}" y="${H - 8}" text-anchor="${t === lo ? "start" : t === hi ? "end" : "middle"}" font-size="14" style="fill:var(--mute)">₹${esc(cr(t))}</text>` : `<line x1="${sx(t)}" x2="${sx(t)}" y1="${top - 6}" y2="${H - 26}" style="stroke:var(--grid)"/><text x="${sx(t)}" y="${H - 8}" text-anchor="middle" font-size="14" style="fill:var(--mute)">₹${esc(cr(t))}</text>`;
@@ -896,7 +897,7 @@
       ["Less working capital", null, (x) => x.dnwc, neg],
       ["Free cash flow", null, (x) => x.fcff, num, true],
       ["Discount factor, mid-year", null, (x) => x.df * d.adj, (v) => (isNum(v) ? v.toFixed(3) : "–")],
-      ["Worth today", null, (x) => x.pv * d.adj, num, true],
+      ["Present value", null, (x) => x.pv * d.adj, num, true],
     ];
     $("valWork").innerHTML = `<thead><tr><th>₹ crore</th>${past.map((h) => `<th class="act">${esc(h.y)}<small>actual</small></th>`).join("")}${d.rows.map((x) => `<th>${esc(x.year)}<small>forecast</small></th>`).join("")}</tr></thead><tbody>${L.map(([l, a, b, fmt, strong]) =>
       `<tr${strong ? ' class="st"' : ""}><th>${esc(l)}</th>${past.map((h) => `<td class="act">${a ? esc(fmt(a(h))) : ""}</td>`).join("")}${d.rows.map((x) => `<td>${esc(fmt(b(x)))}</td>`).join("")}</tr>`).join("")}</tbody>`;
@@ -929,24 +930,24 @@
     const sel = state.scen, d = res.scen[sel];
     const warns = [...new Set(Object.values(res.scen).flatMap((x) => [...(x.errors || []), ...(x.warnings || [])]).concat(res.warnings || []))];
     $("v-valuation").classList.toggle("nodcf", !!res.unsuitable); // nothing to show but the reason
-    $("valWarn").innerHTML = [res.entityWarning, ...warns].filter(Boolean).map((w) => `<div class="warnbox">${ic("alert")}<span>${esc(w)}</span></div>`).join("");
+    $("valWarn").innerHTML = [res.entityWarning, ...warns, res.carry.state === "nodate" ? `Add the date of the share price on the Market page. Until then the value is as at ${res.carry.from}, not the day of the price.` : ""].filter(Boolean).map((w) => `<div class="warnbox">${ic("alert")}<span>${esc(w)}</span></div>`).join("");
     const up = (u) => (isNum(u) ? `<span class="delta ${u >= 0 ? "good" : "bad"}">${ic(u >= 0 ? "up" : "down")}${esc(pc(Math.abs(u), 0))}</span>` : "");
     $("valHero").innerHTML = keys.map((k) => { const x = res.scen[k], sc = s.scen[k];
         return `<button type="button" class="sc" data-s="${esc(k)}" aria-pressed="${k === sel}"><span class="l">${esc(sc.label)}<span>${esc(pc(sc.prob, 0))}</span></span><b>${x.ok ? "₹" + esc(cr(x.perShare)) : "–"}</b>${res.price && x.ok ? up(x.upside) : ""}</button>`; }).join("")
-      + `<div class="vw"><div class="l"><b>Weighted value</b><br> of one share${res.price ? `<div class="vcmp">${up(res.weightedUpside)} vs ₹${esc(cr(res.price))}</div>` : `<br><a class="addp" href="#market">Add a share price</a>`}</div><div class="vbig">${isNum(res.weighted) ? "₹" + esc(cr(res.weighted)) : "–"}</div></div>`;
+      + `<div class="vw"><div class="l"><b>Weighted value</b><br> of one share${res.carry.days ? `, ${esc(res.carry.to)}` : ""}${res.price ? `<div class="vcmp">${up(res.weightedUpside)} vs ₹${esc(cr(res.price))}</div>` : `<br><a class="addp" href="#market">Add a share price</a>`}</div><div class="vbig">${isNum(res.weighted) ? "₹" + esc(cr(res.weighted)) : "–"}</div></div>`;
     document.querySelectorAll("#valAssume [data-sk]").forEach((e) => e.classList.toggle("on", e.dataset.sk === sel));
     football($("ffChart"), res.football, res.price);
     $("lgPeers").hidden = !res.football.some((x) => x.key === "pe" || x.key === "ev");
     if (d && d.ok) {
-      chart($("chFcf"), { title: `Cash each year, and what it is worth today, ₹ crore`, type: "bar", cats: d.rows.map((x) => x.year), height: 520, ratio: 0.93, fmt: fmtCr, labels: true,
-        series: [{ name: `Free cash flow, ${s.scen[sel].label.toLowerCase()} case`, values: d.rows.map((x) => x.fcff) }, { name: "Worth today", values: d.rows.map((x) => x.pv * d.adj) }] });
+      chart($("chFcf"), { title: `Cash each year, and its present value, ₹ crore`, type: "bar", cats: d.rows.map((x) => x.year), height: 520, ratio: 0.93, fmt: fmtCr, labels: true,
+        series: [{ name: `Free cash flow, ${s.scen[sel].label.toLowerCase()} case`, values: d.rows.map((x) => x.fcff) }, { name: "Present value", values: d.rows.map((x) => x.pv * d.adj) }] });
       // from the value of the business to the value of a share; parts are rounded so that the line on screen adds up
       const f = s.facts, dp = ERX.F.crDp(), R = (v) => +(+v).toFixed(dp), eq = R(d.equityRaw), nc = R(f.netCash), mi = R(f.nci || 0), ten = R(d.sumPV * d.adj), late = R(eq - nc + mi - ten);
       const T = [["", ERX.F.num(ten), "Cash, years 1 to 10"], [late < 0 ? "−" : "+", ERX.F.num(Math.abs(late)), "Cash after year 10"], [nc < 0 ? "−" : "+", ERX.F.num(Math.abs(nc)), nc < 0 ? "Net debt" : "Net cash"],
-        ...(mi ? [["−", ERX.F.num(mi), "Minority interest"]] : []), ["=", ERX.F.num(eq), "Equity, ₹ crore"], ["÷", f.shares >= 0.1 ? f.shares.toLocaleString("en-IN", { maximumFractionDigits: 3 }) : Math.round(f.shares * 1e7).toLocaleString("en-IN"), f.shares >= 0.1 ? "Shares, crore" : "Shares"], ["=", "₹" + cr(d.perShare), "One share"]];
+        ...(mi ? [["−", ERX.F.num(mi), "Minority interest"]] : []), ["=", ERX.F.num(eq), "Equity, ₹ crore"], ["÷", f.shares >= 0.1 ? f.shares.toLocaleString("en-IN", { maximumFractionDigits: 3 }) : Math.round(f.shares * 1e7).toLocaleString("en-IN"), f.shares >= 0.1 ? "Shares, crore" : "Shares"], ...(res.carry.days ? [["×", d.carry.toFixed(3), `To ${res.carry.to}`]] : []), ["=", "₹" + cr(d.perShare), "One share"]];
       $("valEq").innerHTML = T.map(([o, n, l], i) => `<li${i === T.length - 1 ? ' class="r"' : ""}><span>${o}</span><strong>${esc(n)}</strong><p>${esc(l)}</p></li>`).join("");
       renderValWork(s, d, res);
-      $("valKv").textContent = `${!(d.ev > 0) ? "This case uses more cash than it makes, so the business is worth nothing." : `The business is worth ${ERX.F.rsCr(d.ev)}, ${d.sumPV < 0 ? "all of it from after year 10, because years 1 to 10 use cash" : `and ${pc(d.tvShare, 0)} of that comes after year 10`}.`} Discount rate ${pc(d.inputs.wacc)}. Return on new capital ${pc(d.inputs.ronic)}${isNum(s.facts.roic) ? ` against ${pc(s.facts.roic)} earned today` : ""}.${isNum(d.exitMultiple) ? ` Exit multiple ${xx1(d.exitMultiple)} cash EBITDA.` : ""}`
+      $("valKv").textContent = `${!(d.ev > 0) ? "This case uses more cash than it makes, so the business is worth nothing." : `The business is worth ${ERX.F.rsCr(d.ev)}, ${d.sumPV < 0 ? "all of it from after year 10, because years 1 to 10 use cash" : `and ${pc(d.tvShare, 0)} of that comes after year 10`}.`} Discount rate ${pc(d.inputs.wacc)}. Return on new capital ${pc(d.inputs.ronic)}${isNum(s.facts.roic) ? ` against ${pc(s.facts.roic)} earned today` : ""}.${isNum(d.exitMultiple) ? ` Exit multiple ${xx1(d.exitMultiple)} cash EBITDA.` : ""}${res.carry.days ? ` The forecast starts at the year end, ${res.carry.from}, where a share is worth ₹${cr(d.perShareYearEnd)}. That is carried ${res.carry.days} days to the price date at the ${pc(res.cc.ke)} cost of equity. Dividends paid since are not taken off.` : ""}`
         + (res.price && isNum(res.impliedGrowth) && isNum(res.impliedMargin) ? ` The price of ₹${cr(res.price)} needs ${pc(res.impliedGrowth)} growth a year for five years, or a ${pc(res.impliedMargin)} margin by year 5, with everything else as in the base case.` : res.price && res.unsuitable === null ? ` ${ERX.implied(res).line}` : "");
     } else { $("chFcf").innerHTML = `<p class="err">${esc((d && d.errors || []).join(" ") || (res.unsuitable ? "No value is shown for this type of company." : "This case cannot run."))}</p>`; $("valKv").textContent = ""; $("valEq").innerHTML = ""; $("valWork").innerHTML = ""; $("valHow").innerHTML = ""; }
     const b = res.scen.base;
@@ -1079,14 +1080,14 @@
   function preview(kind) {
     const c = ctx(state.result.basis), rev = c.years.map((y) => gv(c, "revenue_from_operations", y)), eb = c.years.map((y) => gv(c, "d_ebitda", y)), top = Math.max(1, ...rev.filter(isNum));
     const res = state.val ? ER.runValuation(state.val) : null, has = res && isNum(res.weighted), name = state.company.length > 20 ? state.company.slice(0, 19).trim() + "…" : state.company;
-    const T = (x, y, s, txt, o = "") => `<text x="${x}" y="${y}" font-size="${s}" ${o}>${esc(txt)}</text>`, serif = 'font-family="Source Serif 4,Georgia,serif" fill="#0c1a3a"', ink = 'font-weight="600" fill="#0c1a3a"', soft = 'fill="#53607c"', end = 'text-anchor="end"';
-    const bars = (x, y, w, h) => { const b = w / rev.length; return rev.map((v, i) => (isNum(v) ? `<rect x="${(x + i * b).toFixed(1)}" y="${(y - (Math.max(0, v) / top) * h).toFixed(1)}" width="${(b * 0.78).toFixed(1)}" height="${((Math.max(0, v) / top) * h).toFixed(1)}" fill="#a9c3fa"/>` + (eb[i] > 0 ? `<rect x="${(x + i * b).toFixed(1)}" y="${(y - (eb[i] / top) * h).toFixed(1)}" width="${(b * 0.78).toFixed(1)}" height="${((eb[i] / top) * h).toFixed(1)}" fill="#1f5be0"/>` : "") : "")).join(""); };
+    const T = (x, y, s, txt, o = "") => `<text x="${x}" y="${y}" font-size="${s}" ${o}>${esc(txt)}</text>`, serif = 'font-family="Source Serif 4,Georgia,serif" fill="#0f1f38"', ink = 'font-weight="600" fill="#0f1f38"', soft = 'fill="#566377"', end = 'text-anchor="end"';
+    const bars = (x, y, w, h) => { const b = w / rev.length; return rev.map((v, i) => (isNum(v) ? `<rect x="${(x + i * b).toFixed(1)}" y="${(y - (Math.max(0, v) / top) * h).toFixed(1)}" width="${(b * 0.78).toFixed(1)}" height="${((Math.max(0, v) / top) * h).toFixed(1)}" fill="#9db6d3"/>` + (eb[i] > 0 ? `<rect x="${(x + i * b).toFixed(1)}" y="${(y - (eb[i] / top) * h).toFixed(1)}" width="${(b * 0.78).toFixed(1)}" height="${((eb[i] / top) * h).toFixed(1)}" fill="#2f5a8f"/>` : "") : "")).join(""); };
     if (kind === "xlsx") {
       const Y = c.years.slice(-3), L = [["Revenue", "revenue_from_operations"], ["EBITDA", "d_ebitda"], ["Net profit", "profit_after_tax"], ["Total assets", "total_assets"], ["Operating cash", "cash_from_operations"]];
-      return `<rect width="320" height="200" rx="8" fill="#fff"/>${T(16, 28, 15, name, serif)}${Y.map((y, k) => T(196 + k * 54, 52, 10, y.replace("FY20", "FY"), `${end} ${soft}`)).join("")}${L.map(([l, k], n) => `<path d="M16 ${60 + n * 22}H304" stroke="#e6ebf4"/>${T(16, 75 + n * 22, 10.5, l, 'fill="#0c1a3a"')}${Y.map((y, q) => T(196 + q * 54, 75 + n * 22, 10.5, crc(gv(c, k, y)), `${end} ${ink}`)).join("")}`).join("")}<rect x="16" y="174" width="58" height="26" fill="#0c1a3a"/>${T(45, 191, 10, "Summary", 'text-anchor="middle" fill="#fff"')}${["Financials", "Ratios", "DCF", "Market"].map((s, n) => T(104 + n * 54, 191, 10, s, `text-anchor="middle" ${soft}`)).join("")}`;
+      return `<rect width="320" height="200" rx="8" fill="#fff"/>${T(16, 28, 15, name, serif)}${Y.map((y, k) => T(196 + k * 54, 52, 10, y.replace("FY20", "FY"), `${end} ${soft}`)).join("")}${L.map(([l, k], n) => `<path d="M16 ${60 + n * 22}H304" stroke="#e6ebf4"/>${T(16, 75 + n * 22, 10.5, l, 'fill="#0f1f38"')}${Y.map((y, q) => T(196 + q * 54, 75 + n * 22, 10.5, crc(gv(c, k, y)), `${end} ${ink}`)).join("")}`).join("")}<rect x="16" y="174" width="58" height="26" fill="#0f1f38"/>${T(45, 191, 10, "Summary", 'text-anchor="middle" fill="#fff"')}${["Financials", "Ratios", "DCF", "Market"].map((s, n) => T(104 + n * 54, 191, 10, s, `text-anchor="middle" ${soft}`)).join("")}`;
     }
-    if (kind === "pdf") return `<g transform="translate(166 18) rotate(4)"><rect width="126" height="190" fill="#fff" stroke="#d9e0ec"/>${T(12, 24, 11, "Statements", serif)}${[...Array(11)].map((_, n) => `<rect x="12" y="${38 + n * 13}" width="${[48, 40, 54, 44, 50, 36][n % 6]}" height="4" fill="#d9e0ec"/><rect x="78" y="${38 + n * 13}" width="14" height="4" fill="#c3cee1"/><rect x="98" y="${38 + n * 13}" width="16" height="4" fill="#c3cee1"/>`).join("")}</g><g transform="translate(24 10) rotate(-3)"><rect width="140" height="206" fill="#fff" stroke="#d9e0ec"/>${T(13, 27, 13, name, serif)}${T(13, 41, 8.5, `Equity research, ${c.y1}`, soft)}<rect x="13" y="52" width="114" height="36" fill="#1f5be0"/>${T(21, 65, 8, "Weighted value a share", 'fill="#fff"')}${T(21, 82, 15, has ? `₹${cr(res.weighted)}` : "–", 'font-weight="600" fill="#fff"')}${bars(13, 154, 114, 50)}${[0, 1, 2].map((n) => `<rect x="13" y="${168 + n * 10}" width="${[112, 104, 74][n]}" height="4" fill="#d9e0ec"/>`).join("")}</g>`;
-    return `<g transform="translate(92 0)"><rect width="220" height="124" rx="4" fill="#0a1a4a"/>${T(18, 44, 18, name, 'font-family="Source Serif 4,Georgia,serif" fill="#fff"')}${T(18, 62, 10, `${c.y0} to ${c.y1}`, 'fill="#cfdcfb"')}</g><g transform="translate(8 66)"><rect width="246" height="139" rx="4" fill="#fff" stroke="#d9e0ec"/>${T(16, 27, 13, "Revenue, and the EBITDA in it", serif)}${bars(16, 122, 136, 74)}${[["Revenue", crc(rev[rev.length - 1])], ["EBITDA", crc(eb[eb.length - 1])], ["Value", has ? `₹${cr(res.weighted)}` : "–"]].map(([l, v], n) => T(172, 54 + n * 28, 8.5, l, soft) + T(172, 67 + n * 28, 12.5, v, ink)).join("")}</g>`;
+    if (kind === "pdf") return `<g transform="translate(166 18) rotate(4)"><rect width="126" height="190" fill="#fff" stroke="#d9dfe8"/>${T(12, 24, 11, "Statements", serif)}${[...Array(11)].map((_, n) => `<rect x="12" y="${38 + n * 13}" width="${[48, 40, 54, 44, 50, 36][n % 6]}" height="4" fill="#d9dfe8"/><rect x="78" y="${38 + n * 13}" width="14" height="4" fill="#c3cddb"/><rect x="98" y="${38 + n * 13}" width="16" height="4" fill="#c3cddb"/>`).join("")}</g><g transform="translate(24 10) rotate(-3)"><rect width="140" height="206" fill="#fff" stroke="#d9dfe8"/>${T(13, 27, 13, name, serif)}${T(13, 41, 8.5, `Equity research, ${c.y1}`, soft)}<rect x="13" y="52" width="114" height="36" fill="#2f5a8f"/>${T(21, 65, 8, "Weighted value a share", 'fill="#fff"')}${T(21, 82, 15, has ? `₹${cr(res.weighted)}` : "–", 'font-weight="600" fill="#fff"')}${bars(13, 154, 114, 50)}${[0, 1, 2].map((n) => `<rect x="13" y="${168 + n * 10}" width="${[112, 104, 74][n]}" height="4" fill="#d9dfe8"/>`).join("")}</g>`;
+    return `<g transform="translate(92 0)"><rect width="220" height="124" rx="4" fill="#0b1d36"/>${T(18, 44, 18, name, 'font-family="Source Serif 4,Georgia,serif" fill="#fff"')}${T(18, 62, 10, `${c.y0} to ${c.y1}`, 'fill="#c8d5e6"')}</g><g transform="translate(8 66)"><rect width="246" height="139" rx="4" fill="#fff" stroke="#d9dfe8"/>${T(16, 27, 13, "Revenue, and the EBITDA in it", serif)}${bars(16, 122, 136, 74)}${[["Revenue", crc(rev[rev.length - 1])], ["EBITDA", crc(eb[eb.length - 1])], ["Value", has ? `₹${cr(res.weighted)}` : "–"]].map(([l, v], n) => T(172, 54 + n * 28, 8.5, l, soft) + T(172, 67 + n * 28, 12.5, v, ink)).join("")}</g>`;
   }
   function renderExport() {
     const r = state.result, c = ctx(r.basis), q = ERX.quality(r), pend = r.items.filter((i) => i.status === "Pending").length, res = state.val ? ER.runValuation(state.val) : null;
@@ -1249,10 +1250,13 @@
       const el = e.target, s = state.val;
       if (!s) return;
       const num = () => { const v = parseFloat(el.value); return isFinite(v) && v > 0 ? v : null; };
-      if (el.id === "mkPrice") s.market.price = num();
+      if (el.id === "mkPrice") {
+        s.market.price = num();
+        if (s.market.price && !isNum(ER.dateOf(s.market.price_date))) { const n = new Date(); s.market.price_date = ER.dayText(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())); $("mkDate").value = isoDay(s.market.price_date); } // a price typed now is today's, unless you say otherwise
+      }
       else if (el.id === "mkLow") s.market.low52 = num();
       else if (el.id === "mkHigh") s.market.high52 = num();
-      else if (el.id === "mkDate") s.market.price_date = el.value.slice(0, 40);
+      else if (el.id === "mkDate") { const d = ER.dateOf(el.value); s.market.price_date = isNum(d) ? ER.dayText(d) : ""; }
       else if (el.dataset.mk) { const v = parseFloat(el.value); if (!isFinite(v)) return; s.market[el.dataset.mk] = el.dataset.pct === "true" ? v / 100 : v; }
       else if (el.dataset.pk) { const i = +el.dataset.pi, x = s.peers[i]; if (!x) return; if (el.dataset.pk === "name") x.name = el.value.slice(0, 40); else { const v = parseFloat(el.value); x[el.dataset.pk] = isFinite(v) && v > 0 ? v : null; } }
       else return;

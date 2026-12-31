@@ -653,9 +653,9 @@
   // Reference values are approximate levels for 2025-26 that the user should replace with
   // today's figure before relying on the valuation.
   const MARKET = {
-    as_of: "mid-2026",
-    note: "Reference values as of mid-2026. Check today's figures before relying on the result.",
-    rf:            { value: 0.065, label: "Risk-free rate (India 10-year G-sec)", status: "Reference", source: "RBI / FBIL daily yields", url: "https://www.rbi.org.in/" },
+    as_of: "mid-2026, bond yield 31 Dec 2026",
+    note: "Reference values as of mid-2026, bond yield 31 Dec 2026. Check today's figures before relying on the result.",
+    rf:            { value: 0.073,  label: "Risk-free rate (India 10-year G-sec)", status: "Reference", source: "Benchmark 6.94% 2036 bond, 7.30% at the close of 31 Dec 2026 (Reuters)", url: "https://www.rbi.org.in/" },
     erp:           { value: 0.0517, label: "Equity risk premium over the G-sec (India)", status: "Reference", source: "Damodaran, July 2026: total India premium 6.92% minus India's default spread 1.75%", url: "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datacurrent.html" },
     beta:          { value: 1.00,  label: "Equity beta (levered)", status: "Neutral default", source: "Replace with a peer bottom-up beta", url: "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/Betas.html" },
     credit_spread: { value: 0.015, label: "Credit spread over risk-free", status: "Reference", source: "AA-rated corporate spread, CRISIL/ICRA", url: "https://www.crisil.com/" },
@@ -674,6 +674,9 @@
     fade_from_year: 5,
     margin_years: 5,
     mid_year: true,
+    // the model values the company at its year end, 31 March; the value is then carried to the date of the share price at the cost of equity
+    year_end: [3, 31],
+    stale_days: 550,
     // growth_shift: added to the base near-term growth (median yearly revenue growth)
     // margin: which historical cash EBITDA margin the case moves to by year 5 (low = 5-year min, mid = 5-year median, high = 5-year upper quartile)
     // ronic_share: share of today's return on capital above WACC that new investment keeps after year 10 (0 = growth adds no value)

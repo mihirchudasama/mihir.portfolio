@@ -1526,20 +1526,85 @@
     const f = setup.facts, V = VCFG(), base = costOfCapital(setup.market, f).wacc;
     if (!isNum(f.roic)) return setup;
     for (const [k, s] of Object.entries(setup.scen)) {
-      const d = V.scenarios[k];
-      if (d && !s.spreadSet) s.ronicSpread = r4(Math.min(V.ronic_cap, d.ronic_share * Math.max(0, f.roic - (base + s.waccShift))));
+      s.ronicSpread = spreadAt(k, s, f, base + s.waccShift);
     }
     return setup;
   }
+  /** Return kept above the cost of capital when that cost is `wacc`. Used for the cases and for every sensitivity cell, so the two always agree. */
+  function spreadAt(k, s, f, wacc) {
+    const V = VCFG(), d = V.scenarios[k];
+    return d && isNum(f.roic) && !s.spreadSet ? r4(Math.min(V.ronic_cap, d.ronic_share * Math.max(0, f.roic - wacc))) : s.ronicSpread;
+  }
+  /** Market inputs that cannot be right. A clear message is better than a value built on them. */
+  function marketErrors(mk) {
+    const out = [], bad = (v, lo, hi) => !(isNum(v) && v >= lo && v < hi);
+    if (bad(mk.rf, 0, 1)) out.push("Risk-free rate must be between 0% and 100%.");
+    if (bad(mk.erp, 0, 1)) out.push("Equity risk premium must be between 0% and 100%.");
+    if (bad(mk.beta, 0, 10)) out.push("Beta must be between 0 and 10.");
+    if (bad(mk.credit_spread, 0, 1)) out.push("Credit spread must be between 0% and 100%.");
+    if (bad(mk.tax, 0, 1)) out.push("Tax rate must be at least 0% and below 100%.");
+    if (bad(mk.debt_weight, 0, 1)) out.push("Debt weight must be at least 0% and below 100%.");
+    return out;
+  }
+
+  /** Reads a date typed as 28 Dec 2026, 28/12/2026 or 2026-12-28. Returns a UTC time, or NaN. */
+  function dateOf(t) {
+    const s = String(t ?? "").trim(), MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    let m, d, mo, y;
+    if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) [y, mo, d] = [+m[1], +m[2], +m[3]];
+    else if ((m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/))) [d, mo, y] = [+m[1], +m[2], +m[3]];
+    else if ((m = s.match(/^(\d{1,2})\s+([a-z]{3})[a-z]*\.?,?\s+(\d{4})$/i))) [d, mo, y] = [+m[1], MON.indexOf(m[2].toLowerCase()) + 1, +m[3]];
+    else return NaN;
+    const x = new Date(Date.UTC(y, mo - 1, d));
+    return y > 1900 && x.getUTCMonth() === mo - 1 && x.getUTCDate() === d ? x.getTime() : NaN;
+  }
+  const dayText = (t) => { const x = new Date(t); return `${x.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][x.getUTCMonth()]} ${x.getUTCFullYear()}`; };
+  /** The forecast starts at the last year end, but the share price is from a later day. Equity is expected to grow at
+   *  its own cost in between, so the value is carried to the price date: both figures then belong to the same day.
+   *  Dividends paid in between are not taken off. Without a price and its date the value stays at the year end. */
+  function carryOf(mk, f, ke) {
+    const V = VCFG(), y = /^FY(\d{4})$/.exec(String(f.year ?? "")), start = y ? Date.UTC(+y[1], V.year_end[0] - 1, V.year_end[1]) : NaN, end = dateOf(mk.price_date);
+    const out = { factor: 1, days: 0, start, from: isNum(start) ? dayText(start) : "", to: isNum(start) ? dayText(start) : "", state: "none" };
+    if (!(isNum(mk.price) && mk.price > 0) || !isNum(start) || !isNum(ke)) return out;
+    if (!isNum(end)) return { ...out, state: "nodate" };
+    const days = Math.round((end - start) / 864e5);
+    if (days <= 0) return { ...out, state: days < 0 ? "early" : "none" };
+    return { ...out, days, end, to: dayText(end), factor: (1 + ke) ** (days / 365), state: days > V.stale_days ? "stale" : "carried" };
+  }
 
   /** One scenario's 10-year DCF. s: {g1,gT,mT,dep,s2c,nwc,ronic,wacc}; f: facts. */
-  function dcfRun(s, f, tax, midYear = true) {
+  function dcfRun(s, f, tax, midYear = true, carry = 1) {
     const V = VCFG(), N = V.horizon_years, F = V.fade_from_year, Mn = V.margin_years;
     const out = { ok: true, errors: [], warnings: [], rows: [] };
-    if (!(s.wacc > s.gT)) out.errors.push("Discount rate must be above terminal growth.");
-    if (!(s.ronic > s.gT)) out.errors.push("Return on new capital must be above terminal growth.");
-    if (!(s.s2c > 0)) out.errors.push("Sales per ₹1 of new capital must be above zero.");
+    if (!s || typeof s !== "object" || Array.isArray(s)) {
+      out.ok = false; out.errors.push("Scenario assumptions are missing or invalid."); return out;
+    }
+    if (!f || typeof f !== "object" || Array.isArray(f)) {
+      out.ok = false; out.errors.push("Company facts are missing or invalid."); return out;
+    }
+    // Validate every input used by the forecast before arithmetic. Direct callers
+    // (including sensitivity grids and exports) must never receive a NaN valuation.
+    const scenarioFields = ["g1", "gT", "mT", "dep", "s2c", "nwc", "ronic", "wacc"];
+    for (const k of scenarioFields) {
+      if (!isNum(s[k])) out.errors.push(`Missing or non-finite scenario input: ${k}.`);
+    }
+    if (!isNum(f.rev) || f.rev <= 0) out.errors.push("Revenue must be a finite number above zero.");
+    if (!isNum(f.m0)) out.errors.push("Base EBITDA margin must be a finite number.");
+    if (!isNum(f.netCash)) out.errors.push("Net cash / debt adjustment must be a finite number.");
+    if (!isNum(f.nci)) out.errors.push("Non-controlling interest adjustment must be a finite number.");
     if (!isNum(f.shares) || f.shares <= 0) out.errors.push("Share count unavailable (needs EPS).");
+    const fiscalYear = String(f.year ?? "");
+    if (!/^FY(?:19|20)\d{2}$/.test(fiscalYear)) out.errors.push("Fiscal year must use FY followed by a valid four-digit year.");
+    if (!isNum(tax) || tax < 0 || tax > 1) out.errors.push("Tax rate must be between zero and 100%.");
+    if (isNum(s.g1) && s.g1 <= -1) out.errors.push("Forecast growth must be greater than -100%.");
+    if (isNum(s.gT) && s.gT <= -1) out.errors.push("Terminal growth must be greater than -100%.");
+    if (isNum(s.wacc) && s.wacc <= -1) out.errors.push("Discount rate must be greater than -100%.");
+    if (isNum(s.mT) && s.mT >= 1) out.errors.push("EBITDA margin must be below 100% of revenue.");
+    if (isNum(s.dep) && s.dep < 0) out.errors.push("Depreciation rate cannot be negative.");
+    if (isNum(s.s2c) && s.s2c <= 0) out.errors.push("Sales per ₹1 of new capital must be above zero.");
+    if (isNum(s.wacc) && isNum(s.gT) && !(s.wacc > s.gT)) out.errors.push("Discount rate must be above terminal growth.");
+    if (isNum(s.ronic) && s.ronic <= 0) out.errors.push("Return on new capital must be above zero.");
+    if (isNum(s.ronic) && isNum(s.gT) && !(s.ronic > s.gT)) out.errors.push("Return on new capital must be above terminal growth.");
     if (out.errors.length) { out.ok = false; return out; }
     let prev = f.rev, sumPV = 0, last = null;
     const fy0 = +String(f.year).slice(2);
@@ -1548,7 +1613,8 @@
     let c5 = 0; // capex as a share of revenue in year 5, where the move to the steady level starts
     // from year 6 capex moves to the steady level the terminal value assumes: upkeep (depreciation) plus the new
     // investment that terminal growth needs at the return on new capital, net of working capital
-    const capT = Math.max(0, s.dep + (s.gT / s.ronic) * (s.mT - s.dep) * (1 - tax) - (s.nwc * s.gT) / (1 + s.gT));
+    const capT = Math.max(0, s.dep + (s.gT / s.ronic) * Math.max(0, s.mT - s.dep) * (1 - tax) - (s.nwc * s.gT) / (1 + s.gT));
+    if (!isNum(capT)) { out.ok = false; out.errors.push("Terminal reinvestment calculation produced a non-finite result."); return out; }
     for (let t = 1; t <= N; t++) {
       const g = t <= F ? s.g1 : s.g1 + ((s.gT - s.g1) * (t - F)) / (N - F);
       const rev = prev * (1 + g), m = f.m0 + ((s.mT - f.m0) * Math.min(t, Mn)) / Mn;
@@ -1557,18 +1623,28 @@
       if (t === F) c5 = capex / rev;
       const fcff = nopat + dep - capex - dnwc;
       const df = 1 / (1 + s.wacc) ** t, pv = fcff * df;
+      if (![g, rev, m, ebitda, dep, ebit, tx, nopat, capex, dnwc, fcff, df, pv].every(isNum)) {
+        out.ok = false; out.errors.push(`Forecast year ${t} produced a non-finite result; check the scenario assumptions.`);
+        out.rows = []; return out;
+      }
       sumPV += pv;
       last = { t, year: `FY${fy0 + t}`, g, rev, m, ebitda, dep, ebit, tax: tx, nopat, capex, dnwc, fcff, df, pv };
       out.rows.push(last);
       prev = rev;
     }
-    const tv = (last.nopat * (1 + s.gT) * (1 - s.gT / s.ronic)) / (s.wacc - s.gT), pvTV = tv * last.df;
+    const tv = (last.nopat * (1 + s.gT) * (last.nopat > 0 ? 1 - s.gT / s.ronic : 1)) / (s.wacc - s.gT), pvTV = tv * last.df;
     const adj = midYear ? (1 + s.wacc) ** 0.5 : 1;
     const ev = (sumPV + pvTV) * adj, equityRaw = ev + f.netCash - f.nci, equity = Math.max(0, equityRaw); // limited liability: equity is never below zero
-    if (equityRaw < 0) out.warnings.push("Debt is larger than the value of the business in this case, so equity is shown as zero.");
-    Object.assign(out, { capT, sumPV, tv, pvTV, ev, equityRaw, equity, perShare: equity / f.shares, tvShare: sumPV + pvTV > 0 ? pvTV / (sumPV + pvTV) : null, // neither figure means anything when the case is worth nothing
+    if (![tv, pvTV, adj, ev, equityRaw, equity, equity / f.shares, carry].every(isNum)) {
+      out.ok = false; out.errors.push("Valuation bridge produced a non-finite result; check the scenario assumptions.");
+      out.rows = []; return out;
+    }
+    if (equityRaw < 0) out.warnings.push(f.netCash < 0 ? "Debt is larger than the value of the business in this case, so equity is shown as zero." : "The business loses more than the company's net cash can cover in this case, so equity is shown as zero.");
+    Object.assign(out, { capT, sumPV, tv, pvTV, ev, equityRaw, equity, perShareYearEnd: equity / f.shares, carry, perShare: (equity / f.shares) * carry, tvShare: sumPV + pvTV > 0 ? pvTV / (sumPV + pvTV) : null, // neither figure means anything when the case is worth nothing
       exitMultiple: tv > 0 && last.ebitda > 0 ? tv / last.ebitda : null, adj });
     if (out.tvShare > 0.85) out.warnings.push("Terminal value is over 85% of value.");
+    if (last.nopat <= 0) out.warnings.push("This case never earns an operating profit after tax, so its terminal value is a permanent loss. Check the margin.");
+    if (s.g1 > 0.5) out.warnings.push("Growth above 50% a year for five years is very rare.");
     return out;
   }
 
@@ -1584,27 +1660,33 @@
     setSpreads(setup); // the defaults follow the share price and market inputs (typed figures stay)
     const f = setup.facts, mk = setup.market, cc = costOfCapital(mk, f), price = isNum(mk.price) && mk.price > 0 ? mk.price : null;
     const res = { cc, scen: {}, warnings: [...(setup.notes || [])], price, unsuitable: NOT_DCF[mk.entity] || null };
+    const mkErrors = res.unsuitable ? [] : marketErrors(mk);
+    const carry = mkErrors.length || res.unsuitable ? carryOf({}, f, NaN) : carryOf(mk, f, cc.ke);
+    res.carry = carry;
+    if (carry.state === "stale") res.warnings.push(`The accounts end on ${carry.from}, more than 18 months before the price date. Read a newer annual report.`);
+    if (carry.state === "early") res.warnings.push(`The price date is before the year end, ${carry.from}, so the value is not carried to it.`);
     const resolve = (k) => { const s = setup.scen[k], wacc = cc.wacc + s.waccShift; return { ...s, wacc, ronic: Math.max(wacc + s.ronicSpread, s.gT + 0.01) }; };
     for (const k of Object.keys(setup.scen)) {
-      const s = resolve(k), r = res.unsuitable ? { ok: false, errors: [], warnings: [], rows: [] } : dcfRun(s, f, mk.tax, setup.midYear);
+      const s = resolve(k), r = res.unsuitable || mkErrors.length ? { ok: false, errors: [...mkErrors], warnings: [], rows: [] } : dcfRun(s, f, mk.tax, setup.midYear, carry.factor);
       r.inputs = s;
       if (price && r.ok) r.upside = r.perShare / price - 1;
       if (res.unsuitable) { res.scen[k] = r; continue; }
       if (s.gT > mk.nominal_gdp) r.warnings.push("Terminal growth is above long-run nominal GDP.");
+      if (isNum(f.mPeak) && s.mT > Math.max(f.mPeak, f.m0) + 0.001) r.warnings.push(`The ${s.label ? s.label.toLowerCase() + " case" : "case"} margin is above the best in the company's recent record.`);
       if (s.gT >= mk.rf) r.warnings.push("Terminal growth is at or above the risk-free rate.");
       res.scen[k] = r;
     }
     const ok = Object.values(res.scen).every((r) => r.ok);
     const probs = Object.values(setup.scen).reduce((a, s) => a + s.prob, 0);
-    const badProb = Object.values(setup.scen).some((s) => !(s.prob >= 0));
+    const badProb = Object.values(setup.scen).some((s) => !(isNum(s.prob) && s.prob >= 0)) || !(probs > 0);
     if (ok) {
-      if (!badProb) res.weighted = Object.entries(res.scen).reduce((a, [k, r]) => a + r.perShare * setup.scen[k].prob, 0) / (probs || 1);
+      if (!badProb) res.weighted = Object.entries(res.scen).reduce((a, [k, r]) => a + r.perShare * setup.scen[k].prob, 0) / probs;
       const vals = Object.values(res.scen).map((r) => r.perShare);
       res.low = Math.min(...vals); res.high = Math.max(...vals);
       if (price && !badProb) res.weightedUpside = res.weighted / price - 1;
     }
     if (res.unsuitable) { /* no cases, so no weights to check */ }
-    else if (badProb) res.warnings.push("A probability cannot be below 0%. Correct it to see the weighted value.");
+    else if (badProb) res.warnings.push("Each probability must be 0% or more, and at least one above 0%. Correct them to see the weighted value.");
     else if (Math.abs(probs - 1) > 0.001) res.warnings.push(`Probabilities add up to ${(probs * 100).toFixed(0)}%, not 100%.`);
     if (ok && res.scen.best && res.scen.worst && res.scen.best.perShare < res.scen.worst.perShare)
       res.warnings.push("Faster growth lowers the value here: margins are too thin to pay for the capital that growth needs.");
@@ -1613,7 +1695,7 @@
       const b = base.inputs;
       // every cell is a full run of the model, so it equals what typing the same inputs gives
       const val = (w, g) => {
-        const r = dcfRun({ ...b, wacc: w, gT: g, ronic: Math.max(w + b.ronicSpread, g + 0.01) }, f, mk.tax, setup.midYear);
+        const r = dcfRun({ ...b, wacc: w, gT: g, ronic: Math.max(w + spreadAt("base", b, f, w), g + 0.01) }, f, mk.tax, setup.midYear, carry.factor);
         return r.ok ? r.perShare : NaN;
       };
       const dW = [-0.02, -0.01, 0, 0.01, 0.02], dG = [-0.01, -0.005, 0, 0.005, 0.01];
@@ -1621,7 +1703,7 @@
       // margin steps shrink for thin-margin businesses, so the grid stays around margins the company could plausibly earn
       const mStep = Math.abs(b.mT) >= 0.04 ? 0.01 : Math.abs(b.mT) >= 0.02 ? 0.005 : 0.0025;
       const gs = [-0.04, -0.02, 0, 0.02, 0.04].map((d) => b.g1 + d), ms = [-2, -1, 0, 1, 2].map((k) => b.mT + k * mStep);
-      res.sensGM = { rows: gs, cols: ms, grid: gs.map((g1) => ms.map((mT) => { const r = dcfRun({ ...b, g1, mT }, f, mk.tax, setup.midYear); return r.ok ? r.perShare : NaN; })) };
+      res.sensGM = { rows: gs, cols: ms, grid: gs.map((g1) => ms.map((mT) => { const r = dcfRun({ ...b, g1, mT }, f, mk.tax, setup.midYear, carry.factor); return r.ok ? r.perShare : NaN; })) };
       if (price) {
         // Finds where the value equals the price. If it never does, says which side the price is on.
         const solve = (fn, lo, hi) => {
@@ -1633,7 +1715,7 @@
           for (let i = 0; i < 80; i++) { const mid = (l + h) / 2, fm = fn(mid); if (fm * fl <= 0) h = mid; else { l = mid; fl = fm; } }
           return [(l + h) / 2, "found"];
         };
-        const at = (patch) => { const r = dcfRun({ ...b, ...patch }, f, mk.tax, setup.midYear); return r.ok ? r.equityRaw / f.shares - price : NaN; };
+        const at = (patch) => { const r = dcfRun({ ...b, ...patch }, f, mk.tax, setup.midYear, carry.factor); return r.ok ? (r.equityRaw / f.shares) * carry.factor - price : NaN; };
         [res.impliedGrowth, res.impliedGrowthStatus] = solve((g1) => at({ g1 }), -0.1, 0.6);
         [res.impliedMargin, res.impliedMarginStatus] = solve((mT) => at({ mT }), -0.2, 0.8);
       }
@@ -1652,7 +1734,7 @@
     res.peers = { pe: { ...peE, lo: fromPE(peE.q1), mid: fromPE(peE.med), hi: fromPE(peE.q3) }, ev: { ...evE, lo: fromEV(evE.q1), mid: fromEV(evE.med), hi: fromEV(evE.q3) } };
     // football field
     const ff = [];
-    if (ok) ff.push({ key: "dcf", label: "DCF: worst to best", lo: res.low, hi: res.high, marks: [["Base", base.perShare], ["Weighted", res.weighted]] });
+    if (ok) ff.push({ key: "dcf", label: "DCF: worst to best", lo: res.low, hi: res.high, marks: [["Base", base.perShare], ["Weighted", res.weighted]].filter((m) => isNum(m[1])) });
     if (res.sensWG) { const inner = res.sensWG.grid.slice(1, 4).flatMap((r) => r.slice(1, 4)).filter(isNum); ff.push({ key: "sens", label: "Base DCF: WACC ±1pp, g ±0.5pp", lo: Math.min(...inner), hi: Math.max(...inner), marks: [] }); }
     // peers: the middle half with three or more, the full spread with one or two; only where the company's own EPS / EBITDA is positive
     const band = (key, name, st, from, ok) => {
@@ -1734,7 +1816,7 @@
     classifyPage, pageEntity, detectBasis, pageContext, splitLine, parseLines, detectPrimaryEntity, sameEntity, Mapper, norm, extractPages, cleanLabel, completePeriods, entKey,
     cleanScan, fixOcrToken, ocrLines, fixOcrDecimals, AUDIT_RE,
     buildPanel, validate, addDerived, ratios, buildReviewItems, applyPolicy, primaryBasis, qualityChecks,
-    companyFacts, guessEntity, unknownLines, yearNo, yearBefore, missingYears, costOfCapital, valuationSetup, setSpreads, dcfRun, runValuation, qtile, analyse, redecide, isNum,
+    companyFacts, guessEntity, unknownLines, yearNo, yearBefore, missingYears, costOfCapital, dateOf, dayText, carryOf, marketErrors, valuationSetup, setSpreads, spreadAt, dcfRun, runValuation, qtile, analyse, redecide, isNum,
   };
   root.ER = ER;
   if (typeof module !== "undefined" && module.exports) module.exports = ER;
