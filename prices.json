@@ -8,35 +8,39 @@
     "date": "2026-12-31"
   },
   "Aurobindo Pharma": {
-    "price": 1935.0,
+    "price": 1935,
     "date": "2026-12-31"
   },
   "HAL": {
-    "price": 5439.5,
-    "date": "2026-12-31"
+    "price": 5377,
+    "date": "2027-01-01"
   },
   "J&K Bank": {
-    "price": 132.8,
-    "date": "2026-12-31"
+    "price": 131.55,
+    "date": "2027-01-01"
   },
   "Jindal Saw": {
-    "price": 226.8,
-    "date": "2026-12-31"
+    "price": 223.6,
+    "date": "2027-01-01"
   },
   "ONGC": {
-    "price": 217.0,
+    "price": 217,
     "date": "2026-12-31"
   },
   "Angel One": {
-    "price": 385.0,
-    "date": "2026-12-31"
+    "price": 394.95,
+    "date": "2027-01-01"
   },
   "Vedanta": {
-    "price": 229.0,
+    "price": 229,
     "date": "2026-12-31"
   },
   "Blue Dart Express": {
-    "price": 4554.1,
+    "price": 4554.1001,
+    "date": "2026-12-31"
+  },
+  "Bank of Baroda": {
+    "price": 289.3,
     "date": "2026-12-31"
   }
 }
