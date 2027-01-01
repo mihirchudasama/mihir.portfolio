@@ -1,0 +1,13 @@
+[
+  { "name": "Kalyan Jewellers", "symbol": "KALYANKJIL.BSE", "search": "Kalyan Jewellers", "price": 723.75, "date": "2026-12-29" },
+  { "name": "BHEL", "symbol": "BHEL.BSE", "search": "Bharat Heavy Electricals", "price": 434.20, "date": "2026-12-29" },
+  { "name": "Aurobindo Pharma", "symbol": "AUROPHARMA.BSE", "search": "Aurobindo Pharma", "price": 1940.80, "date": "2026-12-29" },
+  { "name": "HAL", "symbol": "HAL.BSE", "search": "Hindustan Aeronautics", "price": 5425.00, "date": "2026-12-29" },
+  { "name": "J&K Bank", "symbol": "J&KBANK.BSE", "search": "Jammu and Kashmir Bank", "price": 133.24, "date": "2026-12-29" },
+  { "name": "Bank of Baroda", "symbol": "532134.BSE", "search": "Bank of Baroda", "price": 287.40, "date": "2026-12-29" },
+  { "name": "Jindal Saw", "symbol": "JINDALSAW.BSE", "search": "Jindal Saw", "price": 220.31, "date": "2026-12-29" },
+  { "name": "ONGC", "symbol": "ONGC.BSE", "search": "Oil and Natural Gas", "price": 213.50, "date": "2026-12-29" },
+  { "name": "Angel One", "symbol": "ANGELONE.BSE", "search": "Angel One", "price": 376.95, "date": "2026-12-29" },
+  { "name": "Vedanta", "symbol": "VEDL.BSE", "search": "Vedanta", "price": 217.80, "date": "2026-12-29" },
+  { "name": "Blue Dart Express", "symbol": "BLUEDART.BSE", "search": "Blue Dart Express", "price": 4488.00, "date": "2026-12-28" }
+]

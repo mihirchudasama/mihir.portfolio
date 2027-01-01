@@ -1,1 +1,42 @@
-{}
+{
+  "Kalyan Jewellers": {
+    "price": 693.7,
+    "date": "2026-12-31"
+  },
+  "BHEL": {
+    "price": 440.55,
+    "date": "2026-12-31"
+  },
+  "Aurobindo Pharma": {
+    "price": 1935.0,
+    "date": "2026-12-31"
+  },
+  "HAL": {
+    "price": 5439.5,
+    "date": "2026-12-31"
+  },
+  "J&K Bank": {
+    "price": 132.8,
+    "date": "2026-12-31"
+  },
+  "Jindal Saw": {
+    "price": 226.8,
+    "date": "2026-12-31"
+  },
+  "ONGC": {
+    "price": 217.0,
+    "date": "2026-12-31"
+  },
+  "Angel One": {
+    "price": 385.0,
+    "date": "2026-12-31"
+  },
+  "Vedanta": {
+    "price": 229.0,
+    "date": "2026-12-31"
+  },
+  "Blue Dart Express": {
+    "price": 4554.1,
+    "date": "2026-12-31"
+  }
+}
